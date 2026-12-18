@@ -1,0 +1,56 @@
+import {useEffect,useState} from 'react'
+import {Link,useNavigate} from 'react-router-dom'
+import {Users,Wallet,Clock,ClipboardList,CalendarDays,CalendarRange,CalendarClock,Gem,ArrowRight} from 'lucide-react'
+import SummaryCard from '../components/SummaryCard'
+import {PageHeading,Panel} from '../components/ui'
+import {getDashboard} from '../services/api'
+import {products,money} from '../data/demo'
+
+const productIcons=[CalendarDays,CalendarRange,CalendarClock,Gem]
+const tones=['green','blue','purple','gold']
+const moduleLinks=[
+ ['Customers','/customers','customers'],['Loan accounts','/loans','loans'],
+ ['Collections','/collections','collections'],['Gold loans','/gold-loans','goldLoans'],
+ ['Due payments','/dues','dues'],['Transactions','/transactions','transactions'],
+ ['Expenses','/expenses','expenses'],['Reports','/reports','reports']
+]
+
+export default function DashboardPage({user}){
+ const [summary,setSummary]=useState({customers:0,loans:0,principal:0,activeLoans:0,pendingLoans:0,products:[]})
+ const [loading,setLoading]=useState(true)
+ const [error,setError]=useState('')
+ const navigate=useNavigate()
+ const canOpen=moduleKey=>user?.role==='ADMIN'||user?.modules?.includes(moduleKey)
+
+ useEffect(()=>{
+  const controller=new AbortController()
+  getDashboard(controller.signal).then(setSummary).catch(err=>{
+   if(!controller.signal.aborted)setError(err.response?.data?.message||'Could not load the dashboard summary.')
+  }).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
+  return ()=>controller.abort()
+ },[])
+
+ const productTotals=products.map((product,index)=>{
+  const row=summary?.products.find(item=>item.product===product)
+  return {product,index,amount:row?.principal||0,count:row?.loanCount||0}
+ })
+ const largestProductTotal=Math.max(0,...productTotals.map(item=>item.amount))
+
+ return <>
+  <PageHeading eyebrow="Overview" title="Finance dashboard" description="Summary totals from your connected finance database."/>
+  {error&&<p className="notice" role="alert">{error}</p>}
+  <div className="section-title"><h2>Financial overview</h2><span>{loading?'Loading summary…':`${summary.customers} customers · ${summary.loans} loans`}</span></div>
+  <div className="metric-grid">
+   <SummaryCard title="Customers" amount={loading?'—':summary.customers.toLocaleString('en-IN')} detail="Saved customer records" icon={Users} tone="blue" onClick={canOpen('customers')?()=>navigate('/customers'):undefined}/>
+   <SummaryCard title="Loan principal" amount={loading?'—':money(summary.principal)} detail={`${summary.loans} saved loan accounts`} icon={Wallet} tone="green" onClick={canOpen('loans')?()=>navigate('/loans'):undefined}/>
+   <SummaryCard title="Active loans" amount={loading?'—':summary.activeLoans.toLocaleString('en-IN')} detail="Loans with Active status" icon={Clock} tone="gold" onClick={canOpen('loans')?()=>navigate('/loans?status=Active'):undefined}/>
+   <SummaryCard title="Pending loans" amount={loading?'—':summary.pendingLoans.toLocaleString('en-IN')} detail="Loans awaiting approval" icon={ClipboardList} tone="purple" onClick={canOpen('loans')?()=>navigate('/loans?status=Pending'):undefined}/>
+  </div>
+  <div className="section-title"><h2>Loan portfolio</h2><span>Saved principal by product</span></div>
+  <div className="metric-grid product-grid">{productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index];return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]} onClick={canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined}/>})}</div>
+  <div className="dashboard-lower">
+   <Panel title="Principal by loan type" subtitle="Calculated from saved loan records"><div className="bars">{productTotals.map(({product,index,amount})=><div key={product}><div className="bar-label"><span>{product}</span><strong>{loading?'—':money(amount)}</strong></div><div className="bar-track"><div className={'bar-fill '+tones[index]} style={{width:largestProductTotal?100*amount/largestProductTotal+'%':'0%'}}/></div></div>)}</div></Panel>
+   <Panel title="Available modules" subtitle="Open a module assigned to your account"><div className="module-access-links">{moduleLinks.filter(([, ,key])=>canOpen(key)).map(([label,path])=><Link key={path} className="text-link" to={path}>{label}<ArrowRight size={14}/></Link>)}</div></Panel>
+  </div>
+ </>
+}

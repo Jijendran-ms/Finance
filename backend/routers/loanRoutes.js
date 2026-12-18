@@ -1,0 +1,158 @@
+const express = require("express");
+const db = require("../config/db");
+const { requireAuth } = require("../auth/session");
+const { requireModule } = require("../auth/modules");
+
+const router = express.Router();
+router.use(requireAuth);
+
+const products = new Set([
+    "Daily Interest",
+    "Weekly Interest",
+    "Monthly Interest",
+    "Gold Loan"
+]);
+
+function loanCode(id) {
+    return `SML${String(id).padStart(6, "0")}`;
+}
+
+router.get("/gold", requireModule("goldLoans"), async (_req, res) => {
+    try {
+        const [rows] = await db.execute(`
+            SELECT l.id, l.customer_id, l.product, l.principal_amount, l.notes,
+                   l.status, l.created_at, c.full_name,
+                   CONCAT('SMC', LPAD(c.id, 6, '0')) AS customer_code
+            FROM loans l
+            INNER JOIN customers c ON c.id = l.customer_id
+            WHERE l.product = 'Gold Loan'
+            ORDER BY l.id DESC
+        `);
+        return res.json(rows.map(loan => ({ ...loan, loan_code: loanCode(loan.id) })));
+    } catch (error) {
+        console.error("Gold loan fetch error:", error.code);
+        return res.status(500).json({ message: "Failed to load gold loans." });
+    }
+});
+
+router.get("/", requireModule("loans"), async (_req, res) => {
+    try {
+        const [rows] = await db.execute(`
+            SELECT l.id, l.customer_id, l.product, l.principal_amount, l.notes,
+                   l.status, l.created_at, c.full_name,
+                   CONCAT('SMC', LPAD(c.id, 6, '0')) AS customer_code
+            FROM loans l
+            INNER JOIN customers c ON c.id = l.customer_id
+            ORDER BY l.id DESC
+        `);
+        return res.json(rows.map(loan => ({
+            ...loan,
+            loan_code: loanCode(loan.id)
+        })));
+    } catch (error) {
+        console.error("Loan fetch error:", error.code);
+        if (error.code === "ER_NO_SUCH_TABLE") {
+            return res.status(503).json({
+                message: "Loan table is missing. Run backend/migrations/001_create_loans.sql against the sm_finance database using a MySQL administrator account. Opening the file alone does not apply it."
+            });
+        }
+        return res.status(500).json({ message: "Failed to load loans." });
+    }
+});
+
+async function createLoan(req, res) {
+    const { customer_id, product, principal_amount, notes } = req.body || {};
+    const amount = Number(principal_amount);
+
+    if (!Number.isSafeInteger(Number(customer_id)) || Number(customer_id) < 1) {
+        return res.status(400).json({ message: "Select a valid customer." });
+    }
+    if (typeof product !== "string" || !products.has(product)) {
+        return res.status(400).json({ message: "Select a valid loan product." });
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e13) {
+        return res.status(400).json({ message: "Enter a valid principal amount." });
+    }
+    if (notes != null && (typeof notes !== "string" || notes.length > 2000)) {
+        return res.status(400).json({ message: "Notes must be 2,000 characters or fewer." });
+    }
+
+    try {
+        const [customers] = await db.execute(
+            "SELECT id, status FROM customers WHERE id = ? LIMIT 1",
+            [Number(customer_id)]
+        );
+        if (!customers.length) {
+            return res.status(404).json({ message: "Customer not found. Refresh the customer list and try again." });
+        }
+        if (customers[0].status !== "ACTIVE") {
+            return res.status(400).json({ message: "Loans can only be created for active customers." });
+        }
+
+        const [result] = await db.execute(
+            `INSERT INTO loans (customer_id, product, principal_amount, notes)
+             VALUES (?, ?, ?, ?)`,
+            [Number(customer_id), product, amount.toFixed(2), notes?.trim() || null]
+        );
+
+        return res.status(201).json({
+            message: "Loan created successfully and saved to the database.",
+            id: result.insertId,
+            loan_code: loanCode(result.insertId),
+            status: "PENDING"
+        });
+    } catch (error) {
+        console.error("Loan create error:", error.code);
+        if (error.code === "ER_NO_SUCH_TABLE") {
+            return res.status(503).json({
+                message: "Loan table is missing. Run backend/migrations/001_create_loans.sql against the sm_finance database using a MySQL administrator account. Opening the file alone does not apply it."
+            });
+        }
+        return res.status(500).json({ message: "Failed to save the loan. Check the database connection and try again." });
+    }
+}
+
+router.post("/", requireModule("loans"), createLoan);
+router.post("/gold", requireModule("goldLoans"), (req, res) => {
+    req.body = { ...(req.body || {}), product: "Gold Loan" };
+    return createLoan(req, res);
+});
+
+router.delete("/gold/:id", requireModule("goldLoans"), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: "Invalid loan ID." });
+    try {
+        const [result] = await db.execute("DELETE FROM loans WHERE id = ? AND product = 'Gold Loan'", [id]);
+        if (!result.affectedRows) return res.status(404).json({ message: "Gold loan not found." });
+        return res.json({ message: "Gold loan deleted successfully." });
+    } catch (error) {
+        console.error("Gold loan delete error:", error.code);
+        if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+            return res.status(409).json({ message: "This loan has related records and cannot be deleted." });
+        }
+        return res.status(500).json({ message: "Failed to delete gold loan." });
+    }
+});
+
+router.delete("/:id", requireModule("loans"), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+        return res.status(400).json({ message: "Invalid loan ID." });
+    }
+
+    try {
+        const [result] = await db.execute("DELETE FROM loans WHERE id = ?", [id]);
+        if (!result.affectedRows) {
+            return res.status(404).json({ message: "Loan not found." });
+        }
+        return res.json({ message: "Loan deleted successfully." });
+    } catch (error) {
+        console.error("Loan delete error:", error.code);
+        if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+            return res.status(409).json({ message: "This loan has related records and cannot be deleted." });
+        }
+        return res.status(500).json({ message: "Failed to delete loan." });
+    }
+});
+
+module.exports = router;

@@ -1,0 +1,50 @@
+const db = require("./config/db");
+const { runMigrations } = require("./migrations/runner");
+const express = require('express');
+const {registerAuth} = require('./auth/session');
+const app = express();
+const PORT = 5055;
+app.disable('x-powered-by');
+app.use(express.json({limit:'8kb'}));
+app.get('/', (req,res)=>res.json({message:'Finance Backend Server is running successfully'}));
+app.get('/api/health',(req,res)=>res.json({status:'OK',message:'Server is healthy'}));
+registerAuth(app);
+const customerRoutes = require("./routers/customerRoutes");
+const loanRoutes = require("./routers/loanRoutes");
+const userRoutes = require("./routers/userRoutes");
+const dashboardRoutes = require("./routers/dashboardRoutes");
+app.use("/api/customers", customerRoutes);
+app.use("/api/loans", loanRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.get("/api/db-health", async (req, res) => {
+    try {
+        await db.query("SELECT 1");
+        res.json({ status: "OK", message: "MySQL database connected successfully" });
+    } catch (error) {
+        console.error("Database error:", error.code);
+        res.status(503).json({ status: "ERROR", message: "MySQL database connection failed" });
+    }
+});
+async function startServer() {
+    const configuredAutoMigrate = process.env.DB_MIGRATIONS_AUTO;
+    const autoMigrate = configuredAutoMigrate === undefined ||
+        /^(1|true|yes)$/i.test(configuredAutoMigrate);
+
+    if (autoMigrate) {
+        console.log(`Running pending migrations for ${process.env.DB_NAME} before startup...`);
+        await runMigrations();
+    } else {
+        console.warn("Automatic database migrations are disabled by DB_MIGRATIONS_AUTO=false.");
+    }
+
+    app.listen(PORT, "127.0.0.1", () => {
+        console.log(`Server running at http://localhost:${PORT}`);
+    });
+}
+
+startServer().catch(error => {
+    console.error("Backend startup failed:", error.message);
+    process.exitCode = 1;
+});
+

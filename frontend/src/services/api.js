@@ -1,0 +1,75 @@
+import axios from 'axios'
+
+// Phase 2: introduce authenticated endpoints; never put secrets in VITE_* variables.
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 10000,
+})
+export async function checkHealth(signal) {
+  const {data} = await api.get('/health',{signal})
+  return data
+}
+export async function checkDatabase(signal) {
+  const {data} = await api.get('/db-health',{signal})
+  return data
+}
+export async function getDashboard(signal){
+  const {data}=await api.get('/dashboard',{signal})
+  return data
+}
+
+export async function signIn(username,password){
+  const {data}=await api.post('/auth/login',{username,password})
+  return data
+}
+export async function currentUser(signal){
+  const {data}=await api.get('/auth/me',{signal})
+  return data
+}
+export async function getCustomers(signal){
+  const {data}=await api.get('/customers',{signal})
+  return data
+}
+export async function createCustomer(customer){
+  const {data}=await api.post('/customers',customer)
+  return data
+}
+export async function createLoan(loan){
+  const {data}=await api.post('/loans',loan)
+  return data
+}
+export async function createGoldLoan(loan){
+  const {data}=await api.post('/loans/gold',loan)
+  return data
+}
+export async function getLoans(signal,gold=false){
+  const {data}=await api.get(gold?'/loans/gold':'/loans',{signal})
+  return data
+}
+export async function getCustomersForLoans(signal){
+  const {data}=await api.get('/customers/active-for-loans',{signal})
+  return data
+}
+export async function deleteLoan(id,gold=false){
+  const {data}=await api.delete(gold?`/loans/gold/${id}`:`/loans/${id}`)
+  return data
+}
+export async function signOut(){
+  await api.post('/auth/logout',{})
+}
+export async function getUsers(signal){
+  const {data}=await api.get('/users',{signal})
+  return data
+}
+export async function createUser(user){
+  const {data}=await api.post('/users',user)
+  return data
+}
+export async function editUser(id,user){
+  const {data}=await api.put(`/users/${id}`,user)
+  return data
+}
+export async function deleteUser(id){
+  const {data}=await api.delete(`/users/${id}`)
+  return data
+}

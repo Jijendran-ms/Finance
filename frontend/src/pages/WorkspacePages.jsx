@@ -1,0 +1,171 @@
+import {useCallback,useEffect,useId,useState} from 'react'
+import {Link,useSearchParams} from 'react-router-dom'
+import {Plus,Info,Database,ArrowRight,Trash2,UserRoundPlus,Eye,EyeOff} from 'lucide-react'
+import {PageHeading,Button,Panel,DataTable,Field,Badge} from '../components/ui'
+import SearchBar from '../components/SearchBar'
+import {loans,payments,products,money} from '../data/demo'
+import {checkDatabase,createCustomer,createLoan,createGoldLoan,deleteLoan,getCustomers,getCustomersForLoans,getLoans,getUsers,createUser,editUser,deleteUser} from '../services/api'
+
+function useQuery(){
+ const [params,setParams]=useSearchParams()
+ const update=(key,value)=>setParams(old=>{const next=new URLSearchParams(old);if(value)next.set(key,value);else next.delete(key);return next},{replace:true})
+ return [params,update]
+}
+function filterRows(rows,query){const q=query.trim().toLowerCase();return rows.filter(row=>Object.values(row).some(v=>String(v).toLowerCase().includes(q)))}
+function PasswordField({label,name,autoComplete='new-password'}){
+ const [visible,setVisible]=useState(false)
+ const id=useId()
+ return <div className="field"><label htmlFor={id}>{label}</label><div className="password-input"><input id={id} name={name} type={visible?'text':'password'} required minLength="8" maxLength="256" autoComplete={autoComplete}/><button type="button" className="password-toggle" aria-label={visible?'Hide password':'Show password'} aria-pressed={visible} onClick={()=>setVisible(v=>!v)}>{visible?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></div>
+}
+const MODULE_OPTIONS=[
+ ['dashboard','Dashboard'],['customers','Customers'],['loans','Loan accounts'],
+ ['collections','Collections'],['goldLoans','Gold loans'],['dues','Due payments'],
+ ['transactions','Transactions'],['expenses','Expenses'],['reports','Reports']
+]
+const moduleLabel=key=>MODULE_OPTIONS.find(([moduleKey])=>moduleKey===key)?.[1]||key
+function ModuleAccessField({initialModules=['dashboard']}){
+ const [selected,setSelected]=useState(initialModules)
+ function toggle(key){setSelected(current=>current.includes(key)?current.filter(item=>item!==key):[...current,key])}
+ return <fieldset className="module-access-field"><legend>Module access</legend><p>Choose the modules this account can open. Admin accounts always have full access.</p><div>{MODULE_OPTIONS.map(([key,label])=><label key={key}><input type="checkbox" name="modules" value={key} checked={selected.includes(key)} onChange={()=>toggle(key)}/>{label}</label>)}</div></fieldset>
+}
+function CustomerForm({onClose,onCreated}){
+ const [error,setError]=useState('')
+ const [saving,setSaving]=useState(false)
+ async function submit(e){
+  e.preventDefault();setError('');setSaving(true)
+  const form=new FormData(e.currentTarget)
+  try{await createCustomer({full_name:form.get('full_name'),mobile_number:form.get('mobile_number'),city:form.get('city'),address:form.get('address'),status:form.get('status')});await onCreated()}
+  catch(err){setError(err.response?.data?.message||'Could not save customer. Check the connection and try again.')}
+  finally{setSaving(false)}
+ }
+ return <Panel title="New customer" subtitle="Enter customer details to save them to the connected database." action={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+ <form className="form-grid" onSubmit={submit}>
+ <Field label="Customer name"><input name="full_name" required maxLength="150" placeholder="Customer name"/></Field><Field label="Mobile number"><input name="mobile_number" required inputMode="numeric" pattern="[0-9]{10}" maxLength="10" placeholder="10-digit mobile number"/></Field><Field label="Branch"><input name="city" maxLength="100" placeholder="Branch or city"/></Field><Field label="Address"><textarea name="address" maxLength="500" placeholder="Address"/></Field><Field label="Status"><select name="status" defaultValue="ACTIVE"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></Field>
+ <div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Saving…':'Save customer'}</Button><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button></div>{error&&<p role="alert" className="notice">{error}</p>}
+ </form></Panel>
+}
+function LoanForm({onClose,onSaved,defaultProduct="",goldOnly=false}){
+ const [availableCustomers,setAvailableCustomers]=useState([])
+ const [loadingCustomers,setLoadingCustomers]=useState(true)
+ const [customerError,setCustomerError]=useState('')
+ const [saving,setSaving]=useState(false)
+ const [error,setError]=useState('')
+ const [success,setSuccess]=useState('')
+ useEffect(()=>{
+  const controller=new AbortController()
+  getCustomersForLoans(controller.signal).then(data=>setAvailableCustomers(data)).catch(error=>{
+   if(!controller.signal.aborted)setCustomerError(error.response?.data?.message||'Could not load customers from the database.')
+  }).finally(()=>{if(!controller.signal.aborted)setLoadingCustomers(false)})
+  return ()=>controller.abort()
+ },[])
+ async function submit(e){
+  e.preventDefault();setError('');setSuccess('');setSaving(true)
+  const formElement=e.currentTarget
+  const form=new FormData(formElement)
+  try{
+   const loan={customer_id:form.get('customer_id'),product:form.get('product'),principal_amount:form.get('principal_amount'),notes:form.get('notes')}
+   const result=goldOnly?await createGoldLoan(loan):await createLoan(loan)
+   setSuccess(`${result.loan_code} was saved successfully. Status: ${result.status.toLowerCase()}.`)
+   formElement.reset()
+   await onSaved()
+  }catch(err){setError(err.response?.data?.message||'Could not save this loan. Check your sign-in and database connection.')}
+  finally{setSaving(false)}
+ }
+ return <Panel title={goldOnly?'New gold loan':'New loan'} subtitle="Enter loan details for an existing customer. The loan will be saved to the database." action={<Button variant="secondary" onClick={onClose}>Close</Button>}><form className="form-grid" onSubmit={submit}><Field label="Customer"><select name="customer_id" required defaultValue="" disabled={loadingCustomers||!availableCustomers.length}><option value="" disabled>{loadingCustomers?'Loading customers…':availableCustomers.length?'Select a customer':'No customers available'}</option>{availableCustomers.map(c=><option key={c.id} value={c.id}>{c.full_name} · {c.customer_code}</option>)}</select></Field><Field label="Loan product"><select name="product" required defaultValue={defaultProduct} disabled={goldOnly}><option value="" disabled>Select loan product</option>{(goldOnly?['Gold Loan']:products).map(p=><option key={p}>{p}</option>)}</select></Field><Field label="Principal amount (₹)"><input name="principal_amount" required type="number" min="0.01" max="9999999999999.99" step="0.01" placeholder="0.00"/></Field><Field label="Notes"><textarea name="notes" maxLength="2000" placeholder="Optional notes"/></Field>{customerError&&<p role="alert" className="notice">{customerError}</p>}{!loadingCustomers&&!customerError&&!availableCustomers.length&&<p className="notice">No customers found. <Link to="/customers">Create a customer</Link> first.</p>}{error&&<p role="alert" className="notice">{error}</p>}{success&&<p role="status" className="notice">{success}</p>}<div className="form-actions"><Button type="submit" disabled={saving||loadingCustomers||!availableCustomers.length}>{saving?'Saving…':goldOnly?'Create gold loan':'Create loan'}</Button><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button></div></form></Panel>
+}
+export function CustomersPage(){
+ const [params,update]=useQuery()
+ const q=params.get('q')||''
+ const preview=params.get('new')==='1'
+ const [allRows,setAllRows]=useState([]),[loadError,setLoadError]=useState(''),[loading,setLoading]=useState(true)
+ const refresh=useCallback(async()=>{setLoadError('');setLoading(true);try{const data=await getCustomers();setAllRows(data.map(c=>({id:c.customer_code,name:c.full_name,mobile:c.mobile_number,area:c.city||c.district||'—',status:c.status||'Active'})))}catch(e){setLoadError(e.response?.data?.message||'Could not load customers. Check your sign-in and database connection.')}finally{setLoading(false)}},[])
+ useEffect(()=>{refresh()},[refresh])
+ const rows=filterRows(allRows,q)
+ return <><PageHeading title="Customers" description="Search customer records and view associated loan accounts." action={<Button onClick={()=>update('new','1')}><Plus size={18}/> New customer</Button>}/>{preview&&<CustomerForm onClose={()=>update('new','')} onCreated={async()=>{await refresh();update('new','')}}/>}<Panel title="Customer directory" subtitle={rows.length+' customers'}><div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search name, ID or mobile"/></div>{loadError&&<p className="notice" role="alert">{loadError}</p>}{loading?<p className="empty">Loading customers…</p>:<DataTable rows={rows} columns={[{key:'id',label:'Customer ID'},{key:'name',label:'Name'},{key:'mobile',label:'Contact'},{key:'area',label:'Branch'},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'view',label:'Loans',render:r=><Link className="text-link" to={'/loans?q='+r.id}>View loans <ArrowRight size={14}/></Link>}]}/>}</Panel></>
+}
+export function LoansPage({gold=false,dues=false}){
+ const [params,update]=useQuery()
+ const q=params.get('q')||'',type=gold?'Gold Loan':params.get('type')||'',status=params.get('status')||''
+ const [savedLoans,setSavedLoans]=useState([]),[loadingLoans,setLoadingLoans]=useState(!dues),[loanLoadError,setLoanLoadError]=useState(''),[deletingLoan,setDeletingLoan]=useState(null)
+ const refreshLoans=useCallback(async()=>{setLoanLoadError('');setLoadingLoans(true);try{const data=await getLoans(undefined,gold);setSavedLoans(data.map(l=>({recordId:l.id,id:l.loan_code,customer:l.full_name+' · '+l.customer_code,type:l.product,principal:Number(l.principal_amount),status:l.status==='PENDING'?'Pending':l.status==='ACTIVE'?'Active':'Closed'})))}catch(e){setLoanLoadError(e.response?.data?.message||'Could not load saved loans. Check your sign-in and database connection.')}finally{setLoadingLoans(false)}},[gold])
+ async function removeLoan(row){
+  if(!window.confirm(`Delete loan ${row.id}? This cannot be undone.`))return
+  setDeletingLoan(row.recordId);setLoanLoadError('')
+  try{await deleteLoan(row.recordId,gold);await refreshLoans()}
+  catch(e){setLoanLoadError(e.response?.data?.message||'Could not delete this loan.')}
+  finally{setDeletingLoan(null)}
+ }
+ useEffect(()=>{if(!dues)refreshLoans()},[dues,refreshLoans])
+ const sourceRows=dues?loans:savedLoans
+ const rows=filterRows(sourceRows,q).filter(l=>(!type||l.type===type)&&(!status||l.status===status)&&(!dues||l.due>0))
+ const columns=dues?[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'outstanding',label:'Outstanding',render:r=>money(r.outstanding)},{key:'due',label:'Due amount',render:r=>money(r.due)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>}]:[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'delete',label:'Delete',render:r=><Button variant="secondary" disabled={deletingLoan!==null} onClick={()=>removeLoan(r)}><Trash2 size={15}/>{deletingLoan===r.recordId?'Deleting…':'Delete'}</Button>}]
+ return <><PageHeading title={gold?'Gold loans':dues?'Due payments':'Loan accounts'} description={dues?'Review accounts with due or overdue amounts.':'Create and review saved loan records by customer, product and status.'} action={!dues&&<Button onClick={()=>update('new','1')}><Plus size={18}/> New loan</Button>}/>{params.get('new')==='1'&&!dues&&<LoanForm goldOnly={gold} defaultProduct={type} onClose={()=>update('new','')} onSaved={refreshLoans}/>}<Panel title={dues?'Payment schedule preview':'Loan history'} subtitle={dues?rows.length+' matching demo records':rows.length+' saved loans'}><div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search loan or customer"/>{!gold&&<select aria-label="Loan product" value={type} onChange={e=>update('type',e.target.value)}><option value="">All products</option>{products.map(p=><option key={p}>{p}</option>)}</select>}<select aria-label="Loan status" value={status} onChange={e=>update('status',e.target.value)}><option value="">All statuses</option>{(dues?['Due today','Overdue']:['Pending','Active','Closed']).map(p=><option key={p}>{p}</option>)}</select></div>{!dues&&loanLoadError&&<p className="notice" role="alert">{loanLoadError}</p>}{!dues&&loadingLoans?<p className="empty">Loading saved loans…</p>:<DataTable rows={rows} columns={columns}/>}</Panel></>
+}
+export function CollectionsPage({transactions=false}){
+ const [q,setQ]=useState('')
+ const rows=filterRows(payments,q)
+ return <><PageHeading title={transactions?'Transactions':'Collections'} description="Review illustrative payment history. Live collection and receipts are planned for Phase 5."/><Panel title="Payment records" subtitle={rows.length+' demo records'}><div className="filters"><SearchBar value={q} onChange={setQ} placeholder="Search receipt, customer or method"/></div><DataTable rows={rows} columns={[{key:'id',label:'Receipt ID'},{key:'loan',label:'Loan'},{key:'customer',label:'Customer'},{key:'amount',label:'Amount',render:r=>money(r.amount)},{key:'method',label:'Method'},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>}]}/></Panel></>
+}
+export function ModulePage({title,description}){
+ return <><PageHeading title={title} description={description}/><Panel title="Module planned"><div className="module-empty"><Info size={34}/><h3>Available in a later phase</h3><p>This navigation page is ready. Financial calculations and records will be connected after the database and business rules are approved.</p><Link className="button secondary" to="/">Back to dashboard</Link></div></Panel></>
+}
+export function SettingsPage(){
+ const [status,setStatus]=useState('Not checked')
+ async function check(){setStatus('Checking…');try{const data=await checkDatabase();setStatus(data.status==='OK'?'MySQL database connected':'Unexpected database response')}catch(e){setStatus(e.response?.status===503?'MySQL database unavailable. Check backend database settings.':'Backend unavailable. Start the local server on port 5055.')}}
+ return <><PageHeading title="Settings" description="Development environment and connection status."/><Panel title="Database connection" subtitle="Checks the configured MySQL database"><div className="settings-row"><Database size={28}/><div><strong>Finance database</strong><p role="status">{status}</p></div><Button variant="secondary" disabled={status==='Checking…'} onClick={check}>Check connection</Button></div></Panel><Panel title="Authentication and permissions"><div className="notice">Admins can manage staff accounts and roles in User management. Apply the users migration before using account administration. This is not a production-ready finance portal.</div></Panel></>
+}
+
+export function UsersPage(){
+ const [rows,setRows]=useState([])
+ const [loading,setLoading]=useState(true)
+ const [error,setError]=useState('')
+ const [loadError,setLoadError]=useState('')
+ const [showForm,setShowForm]=useState(false)
+ const [saving,setSaving]=useState(false)
+ const [notice,setNotice]=useState('')
+ const [editingUser,setEditingUser]=useState(null)
+ const [resetPasswordInEdit,setResetPasswordInEdit]=useState(false)
+ const [deletingUser,setDeletingUser]=useState(null)
+ const refresh=useCallback(async()=>{setLoadError('');setLoading(true);try{setRows(await getUsers())}catch(e){setLoadError(e.response?.data?.message||'Could not load users. Apply the users migration and retry.')}finally{setLoading(false)}},[])
+ useEffect(()=>{refresh()},[refresh])
+ async function submit(e){
+  e.preventDefault();setError('');setNotice('');setSaving(true)
+  const formElement=e.currentTarget
+  const form=new FormData(formElement)
+  try{await createUser({full_name:form.get('full_name'),username:form.get('username'),password:form.get('password'),role:form.get('role'),status:form.get('status'),modules:form.getAll('modules')});setNotice('User created. Share the initial password securely.');formElement.reset();setShowForm(false);await refresh()}
+  catch(err){setError(err.response?.data?.message||'Could not create user.')}
+  finally{setSaving(false)}
+ }
+ async function removeUser(user){
+  if(!window.confirm(`Delete user ${user.username}? This cannot be undone.`))return
+  setError('');setDeletingUser(user.id)
+  try{await deleteUser(user.id);setNotice(`User ${user.username} deleted.`);await refresh()}
+  catch(err){setError(err.response?.data?.message||'Could not delete user.')}
+  finally{setDeletingUser(null)}
+ }
+ async function saveUser(e){
+  e.preventDefault();setError('');setNotice('');setSaving(true)
+  const formElement=e.currentTarget,form=new FormData(formElement)
+  const password=form.get('password'),confirmation=form.get('confirm_password')
+  if(resetPasswordInEdit&&password!==confirmation){setError('The passwords do not match.');setSaving(false);return}
+  try{
+   const updated=await editUser(editingUser.id,{full_name:form.get('full_name'),username:form.get('username'),role:form.get('role'),status:form.get('status'),modules:form.getAll('modules'),...(resetPasswordInEdit?{password}: {})})
+   if(updated.status!==form.get('status')){
+    setError('The server did not save the selected status. Restart the backend on port 5055, then try again.')
+    return
+   }
+   setNotice(resetPasswordInEdit?'User details saved and password reset. They will need to sign in again.':'User details updated.');setEditingUser(null);setResetPasswordInEdit(false);await refresh()
+  }
+  catch(err){setError(err.response?.data?.message||err.message||'Could not update user.')}
+  finally{setSaving(false)}
+ }
+ return <><PageHeading title="User management" description="Create staff accounts and manage who can sign in." action={<Button onClick={()=>setShowForm(v=>!v)}><UserRoundPlus size={17}/>{showForm?'Close':'New user'}</Button>}/>
+ {notice&&<p className="notice" role="status">{notice}</p>}
+ {error&&<p className="notice" role="alert">{error}</p>}
+ {loadError&&<p className="notice" role="alert">{loadError}</p>}
+ {showForm&&<Panel title="Create user" subtitle="Choose this account's status, module access and password."><form className="form-grid" onSubmit={submit}><Field label="Full name"><input name="full_name" required maxLength="150" autoComplete="name"/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" pattern="[A-Za-z0-9._-]+" autoComplete="username"/></Field><PasswordField label="Temporary password" name="password"/><Field label="Role"><select name="role" defaultValue="STAFF"><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select></Field><Field label="Status"><select name="status" defaultValue="ACTIVE"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></Field><ModuleAccessField/><div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Creating…':'Create user'}</Button><Button variant="secondary" onClick={()=>setShowForm(false)}>Cancel</Button></div></form></Panel>}
+ {editingUser&&<Panel title={`Edit ${editingUser.username}`} subtitle="Update the user's details, status, and module access. You can optionally reset their password here."><form className="form-grid" onSubmit={saveUser}><Field label="Full name"><input name="full_name" required maxLength="150" defaultValue={editingUser.full_name}/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" pattern="[A-Za-z0-9._-]+" defaultValue={editingUser.username}/></Field><Field label="Role"><select name="role" defaultValue={editingUser.role}><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select></Field><Field label="Status"><select name="status" defaultValue={editingUser.status}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></Field><ModuleAccessField key={editingUser.id} initialModules={editingUser.modules}/><label className="user-reset-toggle"><input type="checkbox" checked={resetPasswordInEdit} onChange={e=>setResetPasswordInEdit(v=>!v)}/> Reset password</label>{resetPasswordInEdit&&<><PasswordField label="New password" name="password"/><PasswordField label="Confirm new password" name="confirm_password"/></>}<div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Saving…':'Save changes'}</Button><Button variant="secondary" onClick={()=>{setEditingUser(null);setResetPasswordInEdit(false)}}>Cancel</Button></div></form></Panel>}
+ <Panel title="Staff accounts" subtitle={loadError?'Account list unavailable':`${rows.length} users`}>
+ {loading?<p className="empty">Loading users…</p>:loadError?<p className="empty">User accounts could not be fetched. Apply the migration shown above, then reload this page.</p>:<DataTable rows={rows} columns={[{key:'full_name',label:'Name'},{key:'username',label:'Username'},{key:'role',label:'Role'},{key:'modules',label:'Modules',render:r=>r.role==='ADMIN'?'All modules':r.modules.map(moduleLabel).join(', ')||'None'},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'action',label:'Actions',render:r=><div className="user-actions"><Button variant="secondary" onClick={()=>{setEditingUser(r);setResetPasswordInEdit(false)}}>Edit</Button><Button variant="secondary" disabled={deletingUser!==null} onClick={()=>removeUser(r)}><Trash2 size={14}/>{deletingUser===r.id?'Deleting…':'Delete'}</Button></div>}]} empty="No user accounts found."/>}
+ </Panel></>
+}

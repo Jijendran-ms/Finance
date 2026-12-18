@@ -1,0 +1,70 @@
+const {randomBytes,createHash,scrypt,timingSafeEqual} = require('node:crypto');
+const {promisify} = require('node:util');
+const account = require('./local-account.json');
+const derive = promisify(scrypt);
+const sessions = new Map();
+const attempts = new Map();
+const cookieName = 'sm_finance_session';
+const duration = 8 * 60 * 60 * 1000;
+const attemptWindow = 15 * 60 * 1000;
+const cookieOptions = {httpOnly:true,sameSite:'strict',secure:process.env.FINANCE_HTTPS === 'true',path:'/'};
+const tokenHash = token => createHash('sha256').update(token).digest('hex');
+function readToken(req) {
+  const raw=(req.headers.cookie || '').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='));
+  const token=raw?.slice(cookieName.length+1);
+  return /^[a-f0-9]{64}$/.test(token || '')?token:null;
+}
+function getSession(req) {
+  const token=readToken(req);
+  if(!token) return null;
+  const key=tokenHash(token),session=sessions.get(key);
+  if(!session || session.expires <= Date.now()){sessions.delete(key);return null;}
+  return session;
+}
+function requireAuth(req,res,next) {
+  const session=getSession(req);
+  if(!session) return res.status(401).json({message:'Sign in required.'});
+  req.user={username:session.username};
+  next();
+}
+function revoke(req) {
+  const token=readToken(req);
+  if(token) sessions.delete(tokenHash(token));
+}
+function registerAuth(app) {
+  app.use('/api/auth',(req,res,next)=>{res.set('Cache-Control','no-store');next();});
+  app.post('/api/auth/login',async(req,res)=>{
+    if(!req.is('application/json')) return res.status(415).json({message:'JSON required.'});
+    const ip=req.ip, now=Date.now();
+    let record=attempts.get(ip);
+    if(!record || record.expires<=now){record={count:0,expires:now+attemptWindow};attempts.set(ip,record);}
+    if(record.count>=5) return res.status(429).json({message:'Too many attempts. Please try again in 15 minutes.'});
+    record.count++;
+    const {username,password}=req.body || {};
+    if(typeof username!=='string'||typeof password!=='string'||username.length>128||password.length>256)
+      return res.status(400).json({message:'Enter a valid username and password.'});
+    const actual=await derive(password,account.salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024});
+    if(username!==account.username||!timingSafeEqual(actual,Buffer.from(account.hash,'hex')))
+      return res.status(401).json({message:'Incorrect username or password.'});
+    attempts.delete(ip);
+    revoke(req);
+    const token=randomBytes(32).toString('hex');
+    sessions.set(tokenHash(token),{username:account.username,expires:now+duration});
+    res.cookie(cookieName,token,{...cookieOptions,maxAge:duration});
+    res.json({username:account.username});
+  });
+  app.get('/api/auth/me',requireAuth,(req,res)=>res.json(req.user));
+  app.post('/api/auth/logout',(req,res)=>{
+    if(!req.is('application/json')) return res.status(415).json({message:'JSON required.'});
+    revoke(req);
+    res.clearCookie(cookieName,cookieOptions);
+    res.json({message:'Signed out.'});
+  });
+}
+const cleanup=setInterval(()=>{
+  const now=Date.now();
+  for(const [key,value] of sessions) if(value.expires<=now) sessions.delete(key);
+  for(const [key,value] of attempts) if(value.expires<=now) attempts.delete(key);
+},60000);
+cleanup.unref();
+module.exports={registerAuth,requireAuth};
