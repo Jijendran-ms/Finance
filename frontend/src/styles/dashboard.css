@@ -13,3 +13,4 @@
 /* Group the loan export and create actions in the page heading. */
 .heading-actions{display:flex;align-items:center;gap:10px}
 @media(max-width:480px){.heading-actions{flex-wrap:wrap;justify-content:flex-end}}
+.filters input[type="search"]{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;color:#17253b;min-width:150px;flex:1}
