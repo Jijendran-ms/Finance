@@ -30,14 +30,14 @@ If the backend logs `ER_ACCESS_DENIED_ERROR`, MySQL rejected the configured user
    npm run dev
    ```
 4. Open the URL printed by Vite (normally http://localhost:3500).
-5. Sign in as Jijendran using the password supplied in the project request. Then open Settings and click Check connection. The Express health endpoint runs on port 5055.
+5. Sign in as Jijendran using the password supplied in the project request. Then open Settings and click Check connection. The Express health endpoint runs on port 5057.
 
-The frontend defaults to same-origin /api. The Vite development proxy routes it to http://127.0.0.1:5055. Optional VITE_API_BASE_URL is documented in frontend/.env.example. Do not put credentials in VITE_ variables.
+The frontend defaults to same-origin /api. The Vite development proxy routes it to http://127.0.0.1:5057. Optional VITE_API_BASE_URL is documented in frontend/.env.example. Do not put credentials in VITE_ variables.
 
 ## Login update
 
 - Frontend port: 3500 (strict port); LAN binding: 0.0.0.0. Use the host PC's LAN IP on other trusted devices.
-- Backend port: 5055 (loopback only), accessed via the Vite proxy.
+- Backend port: 5057 (loopback only), accessed via the Vite proxy.
 - Staff username: Jijendran. The configured password is represented by a salt and scrypt hash in backend/auth/local-account.json, not shipped as plaintext.
 - Sign-in, sign-out, browser refresh session restoration, protected dashboard navigation and incorrect-password feedback.
 - Random server-side session tokens, HttpOnly and SameSite=Strict cookies, eight-hour expiry and five attempts per 15 minutes. Because the development proxy connects via loopback, the attempt limit may be shared between LAN clients.

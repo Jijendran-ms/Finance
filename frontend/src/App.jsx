@@ -50,7 +50,7 @@ function AuthenticatedRoutes(){
    catch{setLogoutError('Unable to sign out. Check your connection and retry.')}
  }
  if(auth.status==='checking')return <div className="auth-loading" role="status">Checking session…</div>
- if(auth.status==='unavailable')return <div className="auth-loading"><div className="auth-unavailable"><h2>Backend unavailable</h2><p>Start the local Finance backend on port 5055, then retry.</p><button className="button primary" onClick={()=>verify()}>Retry</button></div></div>
+ if(auth.status==='unavailable')return <div className="auth-loading"><div className="auth-unavailable"><h2>Backend unavailable</h2><p>Start the local Finance backend on port 5057, then retry.</p><button className="button primary" onClick={()=>verify()}>Retry</button></div></div>
  if(auth.status==='signed-out')return <Routes><Route path="/login" element={<LoginPage onSuccess={user=>setAuth({status:'signed-in',user})}/>}/><Route path="*" element={<Navigate to="/login" replace state={{from:location.pathname+location.search}}/>}/></Routes>
  return <Routes><Route path="/login" element={<Navigate to="/" replace/>}/><Route element={<Shell user={auth.user} onLogout={logout} logoutError={logoutError}/>}>
   <Route index element={<ModuleAccess user={auth.user} moduleKey="dashboard"><DashboardPage user={auth.user}/></ModuleAccess>}/>

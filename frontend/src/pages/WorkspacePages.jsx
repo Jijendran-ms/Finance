@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useId,useState} from 'react'
 import {Link,useSearchParams} from 'react-router-dom'
-import {Plus,Info,Database,ArrowRight,Trash2,UserRoundPlus,Eye,EyeOff} from 'lucide-react'
+import {Plus,Info,Database,ArrowRight,Trash2,UserRoundPlus,Eye,EyeOff,Download} from 'lucide-react'
 import {PageHeading,Button,Panel,DataTable,Field,Badge} from '../components/ui'
 import SearchBar from '../components/SearchBar'
 import {loans,payments,products,money} from '../data/demo'
@@ -12,6 +12,13 @@ function useQuery(){
  return [params,update]
 }
 function filterRows(rows,query){const q=query.trim().toLowerCase();return rows.filter(row=>Object.values(row).some(v=>String(v).toLowerCase().includes(q)))}
+function exportLoans(rows){
+ const columns=[['Loan ID','id'],['Customer','customer'],['Product','type'],['Principal (INR)','principal'],['Status','status']]
+ const escape=value=>`"${String(value??'').replaceAll('"','""')}"`
+ const csv=[columns.map(([label])=>escape(label)).join(','),...rows.map(row=>columns.map(([,key])=>escape(row[key])).join(','))].join('\r\n')
+ const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}))
+ const link=document.createElement('a');link.href=url;link.download='loan-accounts.csv';link.click();URL.revokeObjectURL(url)
+}
 function PasswordField({label,name,autoComplete='new-password'}){
  const [visible,setVisible]=useState(false)
  const id=useId()
@@ -99,7 +106,7 @@ export function LoansPage({gold=false,dues=false}){
  const sourceRows=dues?loans:savedLoans
  const rows=filterRows(sourceRows,q).filter(l=>(!type||l.type===type)&&(!status||l.status===status)&&(!dues||l.due>0))
  const columns=dues?[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'outstanding',label:'Outstanding',render:r=>money(r.outstanding)},{key:'due',label:'Due amount',render:r=>money(r.due)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>}]:[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'delete',label:'Delete',render:r=><Button variant="secondary" disabled={deletingLoan!==null} onClick={()=>removeLoan(r)}><Trash2 size={15}/>{deletingLoan===r.recordId?'Deleting…':'Delete'}</Button>}]
- return <><PageHeading title={gold?'Gold loans':dues?'Due payments':'Loan accounts'} description={dues?'Review accounts with due or overdue amounts.':'Create and review saved loan records by customer, product and status.'} action={!dues&&<Button onClick={()=>update('new','1')}><Plus size={18}/> New loan</Button>}/>{params.get('new')==='1'&&!dues&&<LoanForm goldOnly={gold} defaultProduct={type} onClose={()=>update('new','')} onSaved={refreshLoans}/>}<Panel title={dues?'Payment schedule preview':'Loan history'} subtitle={dues?rows.length+' matching demo records':rows.length+' saved loans'}><div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search loan or customer"/>{!gold&&<select aria-label="Loan product" value={type} onChange={e=>update('type',e.target.value)}><option value="">All products</option>{products.map(p=><option key={p}>{p}</option>)}</select>}<select aria-label="Loan status" value={status} onChange={e=>update('status',e.target.value)}><option value="">All statuses</option>{(dues?['Due today','Overdue']:['Pending','Active','Closed']).map(p=><option key={p}>{p}</option>)}</select></div>{!dues&&loanLoadError&&<p className="notice" role="alert">{loanLoadError}</p>}{!dues&&loadingLoans?<p className="empty">Loading saved loans…</p>:<DataTable rows={rows} columns={columns}/>}</Panel></>
+ return <><PageHeading title={gold?'Gold loans':dues?'Due payments':'Loan accounts'} description={dues?'Review accounts with due or overdue amounts.':'Create and review saved loan records by customer, product and status.'} action={!dues&&<div className="heading-actions"><Button variant="secondary" disabled={loadingLoans||rows.length===0} onClick={()=>exportLoans(rows)}><Download size={18}/> Export</Button><Button onClick={()=>update('new','1')}><Plus size={18}/> New loan</Button></div>}/>{params.get('new')==='1'&&!dues&&<LoanForm goldOnly={gold} defaultProduct={type} onClose={()=>update('new','')} onSaved={refreshLoans}/>}<Panel title={dues?'Payment schedule preview':'Loan history'} subtitle={dues?rows.length+' matching demo records':rows.length+' saved loans'}><div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search loan or customer"/>{!gold&&<select aria-label="Loan product" value={type} onChange={e=>update('type',e.target.value)}><option value="">All products</option>{products.map(p=><option key={p}>{p}</option>)}</select>}<select aria-label="Loan status" value={status} onChange={e=>update('status',e.target.value)}><option value="">All statuses</option>{(dues?['Due today','Overdue']:['Pending','Active','Closed']).map(p=><option key={p}>{p}</option>)}</select></div>{!dues&&loanLoadError&&<p className="notice" role="alert">{loanLoadError}</p>}{!dues&&loadingLoans?<p className="empty">Loading saved loans…</p>:<DataTable rows={rows} columns={columns}/>}</Panel></>
 }
 export function CollectionsPage({transactions=false}){
  const [q,setQ]=useState('')
@@ -111,7 +118,7 @@ export function ModulePage({title,description}){
 }
 export function SettingsPage(){
  const [status,setStatus]=useState('Not checked')
- async function check(){setStatus('Checking…');try{const data=await checkDatabase();setStatus(data.status==='OK'?'MySQL database connected':'Unexpected database response')}catch(e){setStatus(e.response?.status===503?'MySQL database unavailable. Check backend database settings.':'Backend unavailable. Start the local server on port 5055.')}}
+ async function check(){setStatus('Checking…');try{const data=await checkDatabase();setStatus(data.status==='OK'?'MySQL database connected':'Unexpected database response')}catch(e){setStatus(e.response?.status===503?'MySQL database unavailable. Check backend database settings.':'Backend unavailable. Start the local server on port 5057.')}}
  return <><PageHeading title="Settings" description="Development environment and connection status."/><Panel title="Database connection" subtitle="Checks the configured MySQL database"><div className="settings-row"><Database size={28}/><div><strong>Finance database</strong><p role="status">{status}</p></div><Button variant="secondary" disabled={status==='Checking…'} onClick={check}>Check connection</Button></div></Panel><Panel title="Authentication and permissions"><div className="notice">Admins can manage staff accounts and roles in User management. Apply the users migration before using account administration. This is not a production-ready finance portal.</div></Panel></>
 }
 
@@ -151,7 +158,7 @@ export function UsersPage(){
   try{
    const updated=await editUser(editingUser.id,{full_name:form.get('full_name'),username:form.get('username'),role:form.get('role'),status:form.get('status'),modules:form.getAll('modules'),...(resetPasswordInEdit?{password}: {})})
    if(updated.status!==form.get('status')){
-    setError('The server did not save the selected status. Restart the backend on port 5055, then try again.')
+    setError('The server did not save the selected status. Restart the backend on port 5057, then try again.')
     return
    }
    setNotice(resetPasswordInEdit?'User details saved and password reset. They will need to sign in again.':'User details updated.');setEditingUser(null);setResetPasswordInEdit(false);await refresh()

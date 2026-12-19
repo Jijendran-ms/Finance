@@ -3,7 +3,7 @@ const { runMigrations } = require("./migrations/runner");
 const express = require('express');
 const {registerAuth} = require('./auth/session');
 const app = express();
-const PORT = 5055;
+const PORT = 5057;
 app.disable('x-powered-by');
 app.use(express.json({limit:'8kb'}));
 app.get('/', (req,res)=>res.json({message:'Finance Backend Server is running successfully'}));
