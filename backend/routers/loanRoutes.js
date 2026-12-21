@@ -46,6 +46,7 @@ router.get("/", requireModule("loans"), async (_req, res) => {
                    CONCAT('SMC', LPAD(c.id, 6, '0')) AS customer_code
             FROM loans l
             INNER JOIN customers c ON c.id = l.customer_id
+            WHERE l.product <> 'Gold Loan'
             ORDER BY l.id DESC
         `);
         return res.json(rows.map(loan => ({
@@ -73,7 +74,11 @@ async function createLoan(req, res) {
     if (typeof product !== "string" || !products.has(product)) {
         return res.status(400).json({ message: "Select a valid loan product." });
     }
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e13) {
+    if (!Number.isFinite(amount) ||
+        amount < 0.01 ||
+        amount >= 1e13 ||
+        Number(amount.toFixed(2)) >= 1e13 ||
+        Number(amount.toFixed(2)) !== amount) {
         return res.status(400).json({ message: "Enter a valid principal amount." });
     }
     if (notes != null && (typeof notes !== "string" || notes.length > 2000)) {
@@ -115,7 +120,14 @@ async function createLoan(req, res) {
     }
 }
 
-router.post("/", requireModule("loans"), createLoan);
+router.post("/", requireModule("loans"), (req, res) => {
+    if (req.body?.product === "Gold Loan") {
+        return res.status(403).json({
+            message: "Use the dedicated Gold Loan module."
+        });
+    }
+    return createLoan(req, res);
+});
 router.post("/gold", requireModule("goldLoans"), (req, res) => {
     req.body = { ...(req.body || {}), product: "Gold Loan" };
     return createLoan(req, res);
@@ -144,7 +156,7 @@ router.delete("/:id", requireModule("loans"), async (req, res) => {
     }
 
     try {
-        const [result] = await db.execute("DELETE FROM loans WHERE id = ?", [id]);
+        const [result] = await db.execute("DELETE FROM loans WHERE id = ? AND product <> 'Gold Loan'", [id]);
         if (!result.affectedRows) {
             return res.status(404).json({ message: "Loan not found." });
         }

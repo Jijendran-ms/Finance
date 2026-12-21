@@ -59,10 +59,25 @@ router.get("/:id", requireModule("customers"), async (req, res) => {
     try {
         const [customers] = await db.execute("SELECT * FROM customers WHERE id = ? LIMIT 1", [id]);
         if (!customers.length) return res.status(404).json({ message: "Customer not found." });
-        const [loans] = await db.execute(
-            "SELECT id, product, principal_amount, notes, status, created_at FROM loans WHERE customer_id = ? ORDER BY id DESC",
-            [id]
-        );
+        const isAdmin = req.user?.role === "ADMIN";
+        const canViewLoans = isAdmin || req.user?.modules?.includes("loans");
+        const canViewGoldLoans = isAdmin || req.user?.modules?.includes("goldLoans");
+
+        let loans = [];
+
+        if (canViewLoans || canViewGoldLoans) {
+            let query = "SELECT id, product, principal_amount, notes, status, created_at FROM loans WHERE customer_id = ?";
+
+            if (!canViewGoldLoans) {
+                query += " AND product <> 'Gold Loan'";
+            } else if (!canViewLoans) {
+                query += " AND product = 'Gold Loan'";
+            }
+
+            query += " ORDER BY id DESC";
+
+            [loans] = await db.execute(query, [id]);
+        }
         res.json({
             ...customers[0],
             customer_code: customerCode(id),

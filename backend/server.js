@@ -3,7 +3,7 @@ const { runMigrations } = require("./migrations/runner");
 const express = require('express');
 const {registerAuth} = require('./auth/session');
 const app = express();
-const PORT = 5057;
+const PORT = Number(process.env.PORT || 5055);
 app.disable('x-powered-by');
 app.use(express.json({limit:'8kb'}));
 app.get('/', (req,res)=>res.json({message:'Finance Backend Server is running successfully'}));
@@ -28,8 +28,8 @@ app.get("/api/db-health", async (req, res) => {
 });
 async function startServer() {
     const configuredAutoMigrate = process.env.DB_MIGRATIONS_AUTO;
-    const autoMigrate = configuredAutoMigrate === undefined ||
-        /^(1|true|yes)$/i.test(configuredAutoMigrate);
+    const autoMigrate =
+        /^(1|true|yes)$/i.test(configuredAutoMigrate || "");
 
     if (autoMigrate) {
         console.log(`Running pending migrations for ${process.env.DB_NAME} before startup...`);
@@ -38,7 +38,7 @@ async function startServer() {
         console.warn("Automatic database migrations are disabled by DB_MIGRATIONS_AUTO=false.");
     }
 
-    app.listen(PORT, "127.0.0.1", () => {
+    app.listen(PORT, process.env.HOST || "127.0.0.1", () => {
         console.log(`Server running at http://localhost:${PORT}`);
     });
 }
