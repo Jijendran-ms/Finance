@@ -14,7 +14,7 @@ const items=[
 function hasModule(user,moduleKey){return user?.role==='ADMIN'||user?.modules?.includes(moduleKey)}
 function ModuleAccess({user,moduleKey,children}){
  if(hasModule(user,moduleKey))return children
- const fallback=items.find(([,path,key])=>key!=='admin'&&hasModule(user,key))?.[1]||'/no-access'
+ const fallback=items.find(([,,,key])=>key!=='admin'&&hasModule(user,key))?.[1]||'/no-access'
  return <Navigate to={fallback} replace/>
 }
 function Shell({user,onLogout,logoutError}){
