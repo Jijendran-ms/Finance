@@ -74,6 +74,37 @@ router.get("/:id", requireModule("customers"), async (req, res) => {
     }
 });
 
+router.put("/:id", requireModule("customers"), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: "Invalid customer ID." });
+    const { full_name, mobile_number, city, address, onboarding_date, status } = req.body || {};
+    if (typeof full_name !== "string" || !full_name.trim() || full_name.trim().length > 150 || typeof mobile_number !== "string" || !/^[0-9]{10}$/.test(mobile_number.trim())) {
+        return res.status(400).json({ message: "Enter a customer name and valid 10-digit mobile number." });
+    }
+    if (typeof onboarding_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(onboarding_date)) {
+        return res.status(400).json({ message: "Select a valid onboarding date." });
+    }
+    const parsedDate = new Date(`${onboarding_date}T00:00:00.000Z`);
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== onboarding_date) {
+        return res.status(400).json({ message: "Select a valid onboarding date." });
+    }
+    if (status !== "ACTIVE" && status !== "INACTIVE") return res.status(400).json({ message: "Select a valid customer status." });
+    if (city != null && (typeof city !== "string" || city.length > 100)) return res.status(400).json({ message: "Branch must be 100 characters or fewer." });
+    if (address != null && (typeof address !== "string" || address.length > 255)) return res.status(400).json({ message: "Address must be 255 characters or fewer." });
+    try {
+        const [customers] = await db.execute("SELECT id FROM customers WHERE id = ? LIMIT 1", [id]);
+        if (!customers.length) return res.status(404).json({ message: "Customer not found." });
+        await db.execute(
+            "UPDATE customers SET full_name = ?, mobile_number = ?, city = ?, address = ?, onboarding_date = ?, status = ? WHERE id = ?",
+            [full_name.trim(), mobile_number.trim(), city?.trim() || null, address?.trim() || null, onboarding_date, status, id]
+        );
+        return res.json({ message: "Customer updated successfully." });
+    } catch (error) {
+        console.error("Customer update error:", error.code);
+        return res.status(500).json({ message: "Could not update customer details." });
+    }
+});
+
 // Add new customer
 router.post("/", requireModule("customers"), async (req, res) => {
     try {
@@ -86,8 +117,17 @@ router.post("/", requireModule("customers"), async (req, res) => {
             district,
             pincode,
             occupation,
+            onboarding_date,
             status = "ACTIVE"
         } = req.body || {};
+
+        if (typeof onboarding_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(onboarding_date)) {
+            return res.status(400).json({ message: "Enter an onboarding date in DD-MM-YYYY format." });
+        }
+        const parsedOnboardingDate = new Date(`${onboarding_date}T00:00:00.000Z`);
+        if (Number.isNaN(parsedOnboardingDate.getTime()) || parsedOnboardingDate.toISOString().slice(0, 10) !== onboarding_date) {
+            return res.status(400).json({ message: "Enter a valid onboarding date." });
+        }
 
         if (
             typeof full_name !== "string" ||
@@ -117,9 +157,10 @@ router.post("/", requireModule("customers"), async (req, res) => {
                 district,
                 pincode,
                 occupation,
+                onboarding_date,
                 status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             full_name.trim(),
             mobile_number.trim(),
@@ -129,6 +170,7 @@ router.post("/", requireModule("customers"), async (req, res) => {
             district || null,
             pincode || null,
             occupation || null,
+            onboarding_date,
             status
         ]);
 
@@ -142,7 +184,9 @@ router.post("/", requireModule("customers"), async (req, res) => {
         console.error("Customer create error:", error.code);
 
         const message = error.code === "ER_NO_SUCH_TABLE"
-            ? "Customer table is missing. Run backend/migrations/000_create_customers.sql against the configured database as a MySQL administrator."
+            ? "Customer table is missing. Run backend migrations and try again."
+            : error.code === "ER_BAD_FIELD_ERROR"
+                ? "Customer onboarding date migration is missing. Restart the backend or run backend/migrations/004_add_customer_onboarding_date.sql."
             : "Failed to create customer";
 
         res.status(500).json({

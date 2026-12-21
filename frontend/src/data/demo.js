@@ -18,6 +18,6 @@ export const payments = [
   {id:'RC-002',loan:'LN-003',customer:'Customer C',amount:2500,method:'UPI',status:'Recorded'},
   {id:'RC-003',loan:'LN-004',customer:'Customer D',amount:1500,method:'Bank transfer',status:'Recorded'},
 ]
-export const products = ['Daily Interest','Weekly Interest','Monthly Interest','Gold Loan']
+export const products = ['Daily Interest','Weekly Interest','Monthly Interest','Gold Loan','Vehicle Loan','Home Loan','Personal Loan']
 export const money = value => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value)
 export const sum = (rows,key) => rows.reduce((total,row)=>total+row[key],0)

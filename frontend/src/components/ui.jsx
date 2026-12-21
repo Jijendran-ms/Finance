@@ -6,8 +6,9 @@ export function Button({children,variant='primary',className='',...props}) {
   return <button type="button" className={'button '+variant+' '+className} {...props}>{children}</button>
 }
 export function Badge({children}) {
-  const tone = ['Overdue','INACTIVE','Inactive','Closed'].includes(children)?'red':['Due today','Pending'].includes(children)?'amber':'green'
-  return <span className={'badge '+tone}>{children}</span>
+  const tone = ['Overdue','INACTIVE','Inactive','In-active','Closed'].includes(children)?'red':['Due today','Pending'].includes(children)?'amber':'green'
+  const label=children==='INACTIVE'?'IN-ACTIVE':children
+  return <span className={'badge '+tone}>{label}</span>
 }
 export function Panel({title,subtitle,action,children}) {
   return <section className="panel"><div className="panel-heading"><div><h2>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>{action}</div>{children}</section>

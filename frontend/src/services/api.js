@@ -38,6 +38,10 @@ export async function createCustomer(customer){
   const {data}=await api.post('/customers',customer)
   return data
 }
+export async function editCustomer(id,customer){
+  const {data}=await api.put(`/customers/${id}`,customer)
+  return data
+}
 export async function createLoan(loan){
   const {data}=await api.post('/loans',loan)
   return data

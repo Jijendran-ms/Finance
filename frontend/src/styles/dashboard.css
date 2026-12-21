@@ -20,3 +20,6 @@
 .customer-detail span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:7px}
 .customer-detail strong{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:900px){.customer-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.table-scroll th,.table-scroll td{text-align:center}
+.customer-date-filters{display:flex;gap:8px;flex-wrap:wrap}
+.customer-date-filters input{width:150px;border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;color:#17253b}

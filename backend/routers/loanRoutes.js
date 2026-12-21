@@ -10,7 +10,10 @@ const products = new Set([
     "Daily Interest",
     "Weekly Interest",
     "Monthly Interest",
-    "Gold Loan"
+    "Gold Loan",
+    "Vehicle Loan",
+    "Home Loan",
+    "Personal Loan"
 ]);
 
 function loanCode(id) {
