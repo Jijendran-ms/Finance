@@ -30,6 +30,10 @@ export async function getCustomers(signal){
   const {data}=await api.get('/customers',{signal})
   return data
 }
+export async function getCustomer(id,signal){
+  const {data}=await api.get(`/customers/${id}`,{signal})
+  return data
+}
 export async function createCustomer(customer){
   const {data}=await api.post('/customers',customer)
   return data

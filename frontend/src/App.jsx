@@ -3,7 +3,7 @@ import {BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation} fr
 import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
 import Header from './components/Header'
 import DashboardPage from './pages/DashboardPage'
-import {CustomersPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,UsersPage} from './pages/WorkspacePages'
+import {CustomersPage,CustomerDetailsPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,UsersPage} from './pages/WorkspacePages'
 import './styles/dashboard.css'
 import LoginPage from './pages/LoginPage'
 import {currentUser,signOut} from './services/api'
@@ -55,6 +55,7 @@ function AuthenticatedRoutes(){
  return <Routes><Route path="/login" element={<Navigate to="/" replace/>}/><Route element={<Shell user={auth.user} onLogout={logout} logoutError={logoutError}/>}>
   <Route index element={<ModuleAccess user={auth.user} moduleKey="dashboard"><DashboardPage user={auth.user}/></ModuleAccess>}/>
   <Route path="customers" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomersPage/></ModuleAccess>}/>
+  <Route path="customers/:id" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomerDetailsPage/></ModuleAccess>}/>
   <Route path="loans" element={<ModuleAccess user={auth.user} moduleKey="loans"><LoansPage/></ModuleAccess>}/>
   <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage gold/></ModuleAccess>}/>
   <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="dues"><LoansPage dues/></ModuleAccess>}/>

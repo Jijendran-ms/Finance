@@ -50,6 +50,30 @@ router.get("/", requireModule("customers"), async (req, res) => {
     }
 });
 
+// Get one customer and their saved loan accounts
+router.get("/:id", requireModule("customers"), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+        return res.status(400).json({ message: "Invalid customer ID." });
+    }
+    try {
+        const [customers] = await db.execute("SELECT * FROM customers WHERE id = ? LIMIT 1", [id]);
+        if (!customers.length) return res.status(404).json({ message: "Customer not found." });
+        const [loans] = await db.execute(
+            "SELECT id, product, principal_amount, notes, status, created_at FROM loans WHERE customer_id = ? ORDER BY id DESC",
+            [id]
+        );
+        res.json({
+            ...customers[0],
+            customer_code: customerCode(id),
+            loans: loans.map(loan => ({ ...loan, loan_code: `SML${String(loan.id).padStart(6, "0")}` }))
+        });
+    } catch (error) {
+        console.error("Customer detail fetch error:", error.code);
+        res.status(500).json({ message: "Could not load customer details." });
+    }
+});
+
 // Add new customer
 router.post("/", requireModule("customers"), async (req, res) => {
     try {

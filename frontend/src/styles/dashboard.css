@@ -14,3 +14,9 @@
 .heading-actions{display:flex;align-items:center;gap:10px}
 @media(max-width:480px){.heading-actions{flex-wrap:wrap;justify-content:flex-end}}
 .filters input[type="search"]{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#fff;color:#17253b;min-width:150px;flex:1}
+/* Customer profile */
+.customer-details-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--border)}
+.customer-detail{padding:18px 20px;background:#fff;min-width:0}
+.customer-detail span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:7px}
+.customer-detail strong{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:900px){.customer-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
