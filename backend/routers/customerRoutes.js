@@ -1,21 +1,21 @@
 const express = require("express");
 const db = require("../config/db");
 const { requireAuth } = require("../auth/session");
-const { requireModule, requireAnyModule } = require("../auth/modules");
+const { requirePermission, requireAnyPermission } = require("../auth/modules");
 
 const router = express.Router();
 
 router.use(requireAuth);
 
 function customerCode(id) {
-    return `SMC${String(id).padStart(6, "0")}`;
+    return `SMC${String(id).padStart(5, "0")}`;
 }
 
 // Get all customers
-router.get("/active-for-loans", requireAnyModule("loans", "goldLoans"), async (_req, res) => {
+router.get("/active-for-loans", requireAnyPermission("edit", "loans", "goldLoans"), async (_req, res) => {
     try {
         const [rows] = await db.execute(
-            `SELECT id, full_name, CONCAT('SMC', LPAD(id, 6, '0')) AS customer_code
+            `SELECT id, full_name, CONCAT('SMC', LPAD(id, 5, '0')) AS customer_code
              FROM customers WHERE status = 'ACTIVE' ORDER BY full_name`
         );
         res.json(rows);
@@ -25,7 +25,7 @@ router.get("/active-for-loans", requireAnyModule("loans", "goldLoans"), async (_
     }
 });
 
-router.get("/", requireModule("customers"), async (req, res) => {
+router.get("/", requirePermission("customers", "view"), async (req, res) => {
     try {
         const [rows] = await db.execute(`
             SELECT * FROM customers
@@ -51,7 +51,7 @@ router.get("/", requireModule("customers"), async (req, res) => {
 });
 
 // Get one customer and their saved loan accounts
-router.get("/:id", requireModule("customers"), async (req, res) => {
+router.get("/:id", requirePermission("customers", "view"), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) {
         return res.status(400).json({ message: "Invalid customer ID." });
@@ -89,7 +89,7 @@ router.get("/:id", requireModule("customers"), async (req, res) => {
     }
 });
 
-router.put("/:id", requireModule("customers"), async (req, res) => {
+router.put("/:id", requirePermission("customers", "edit"), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: "Invalid customer ID." });
     const { full_name, mobile_number, city, address, onboarding_date, status } = req.body || {};
@@ -120,8 +120,45 @@ router.put("/:id", requireModule("customers"), async (req, res) => {
     }
 });
 
+router.delete("/:id", requirePermission("customers", "delete"), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: "Invalid customer ID." });
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [customers] = await connection.execute("SELECT * FROM customers WHERE id = ? FOR UPDATE", [id]);
+        if (!customers.length) {
+            await connection.rollback();
+            return res.status(404).json({ message: "Customer not found." });
+        }
+        const [loans] = await connection.execute("SELECT * FROM loans WHERE customer_id = ? FOR UPDATE", [id]);
+        await connection.execute(
+            "INSERT INTO trash_bin (entity_type, original_id, display_label, record_data, deleted_by) VALUES ('CUSTOMER', ?, ?, ?, ?)",
+            [id, `${customers[0].full_name} (${customerCode(id)})`, JSON.stringify({ customer: customers[0], loans }), req.user?.id || null]
+        );
+        await connection.execute("DELETE FROM loans WHERE customer_id = ?", [id]);
+        await connection.execute("DELETE FROM customers WHERE id = ?", [id]);
+        await connection.commit();
+        const [remaining] = await connection.execute("SELECT COUNT(*) AS customer_count FROM customers");
+        if (Number(remaining[0].customer_count) === 0) {
+            try {
+                await connection.execute("ALTER TABLE customers AUTO_INCREMENT = 1");
+            } catch (error) {
+                console.error("Customer ID sequence reset error:", error.code);
+            }
+        }
+        return res.json({ message: "Customer deleted successfully." });
+    } catch (error) {
+        await connection.rollback();
+        console.error("Customer delete error:", error.code);
+        return res.status(500).json({ message: "Could not delete customer." });
+    } finally {
+        connection.release();
+    }
+});
+
 // Add new customer
-router.post("/", requireModule("customers"), async (req, res) => {
+router.post("/", requirePermission("customers", "edit"), async (req, res) => {
     try {
         const {
             full_name,

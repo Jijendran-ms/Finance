@@ -1,7 +1,7 @@
 const express = require("express");
 const db = require("../config/db");
 const { requireAuth } = require("../auth/session");
-const { requireModule } = require("../auth/modules");
+const { requirePermission } = require("../auth/modules");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -20,12 +20,12 @@ function loanCode(id) {
     return `SML${String(id).padStart(6, "0")}`;
 }
 
-router.get("/gold", requireModule("goldLoans"), async (_req, res) => {
+router.get("/gold", requirePermission("goldLoans", "view"), async (_req, res) => {
     try {
         const [rows] = await db.execute(`
             SELECT l.id, l.customer_id, l.product, l.principal_amount, l.notes,
                    l.status, l.created_at, c.full_name,
-                   CONCAT('SMC', LPAD(c.id, 6, '0')) AS customer_code
+                   CONCAT('SMC', LPAD(c.id, 5, '0')) AS customer_code
             FROM loans l
             INNER JOIN customers c ON c.id = l.customer_id
             WHERE l.product = 'Gold Loan'
@@ -38,12 +38,12 @@ router.get("/gold", requireModule("goldLoans"), async (_req, res) => {
     }
 });
 
-router.get("/", requireModule("loans"), async (_req, res) => {
+router.get("/", requirePermission("loans", "view"), async (_req, res) => {
     try {
         const [rows] = await db.execute(`
             SELECT l.id, l.customer_id, l.product, l.principal_amount, l.notes,
                    l.status, l.created_at, c.full_name,
-                   CONCAT('SMC', LPAD(c.id, 6, '0')) AS customer_code
+                   CONCAT('SMC', LPAD(c.id, 5, '0')) AS customer_code
             FROM loans l
             INNER JOIN customers c ON c.id = l.customer_id
             WHERE l.product <> 'Gold Loan'
@@ -120,7 +120,7 @@ async function createLoan(req, res) {
     }
 }
 
-router.post("/", requireModule("loans"), (req, res) => {
+router.post("/", requirePermission("loans", "edit"), (req, res) => {
     if (req.body?.product === "Gold Loan") {
         return res.status(403).json({
             message: "Use the dedicated Gold Loan module."
@@ -128,17 +128,30 @@ router.post("/", requireModule("loans"), (req, res) => {
     }
     return createLoan(req, res);
 });
-router.post("/gold", requireModule("goldLoans"), (req, res) => {
+router.post("/gold", requirePermission("goldLoans", "edit"), (req, res) => {
     req.body = { ...(req.body || {}), product: "Gold Loan" };
     return createLoan(req, res);
 });
 
-router.delete("/gold/:id", requireModule("goldLoans"), async (req, res) => {
+router.delete("/gold/:id", requirePermission("goldLoans", "delete"), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: "Invalid loan ID." });
     try {
-        const [result] = await db.execute("DELETE FROM loans WHERE id = ? AND product = 'Gold Loan'", [id]);
-        if (!result.affectedRows) return res.status(404).json({ message: "Gold loan not found." });
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [rows] = await connection.execute("SELECT * FROM loans WHERE id = ? AND product = 'Gold Loan' FOR UPDATE", [id]);
+            if (!rows.length) {
+                await connection.rollback();
+                return res.status(404).json({ message: "Gold loan not found." });
+            }
+            const loan = rows[0];
+            await connection.execute("INSERT INTO trash_bin (entity_type, original_id, display_label, record_data, deleted_by) VALUES ('LOAN', ?, ?, ?, ?)", [id, `Gold loan ${loanCode(id)}`, JSON.stringify(loan), req.user?.id || null]);
+            await connection.execute("DELETE FROM loans WHERE id = ?", [id]);
+            await connection.commit();
+        } finally {
+            connection.release();
+        }
         return res.json({ message: "Gold loan deleted successfully." });
     } catch (error) {
         console.error("Gold loan delete error:", error.code);
@@ -149,16 +162,27 @@ router.delete("/gold/:id", requireModule("goldLoans"), async (req, res) => {
     }
 });
 
-router.delete("/:id", requireModule("loans"), async (req, res) => {
+router.delete("/:id", requirePermission("loans", "delete"), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) {
         return res.status(400).json({ message: "Invalid loan ID." });
     }
 
     try {
-        const [result] = await db.execute("DELETE FROM loans WHERE id = ? AND product <> 'Gold Loan'", [id]);
-        if (!result.affectedRows) {
-            return res.status(404).json({ message: "Loan not found." });
+        const connection = await db.getConnection();
+        try {
+            await connection.beginTransaction();
+            const [rows] = await connection.execute("SELECT * FROM loans WHERE id = ? AND product <> 'Gold Loan' FOR UPDATE", [id]);
+            if (!rows.length) {
+                await connection.rollback();
+                return res.status(404).json({ message: "Loan not found." });
+            }
+            const loan = rows[0];
+            await connection.execute("INSERT INTO trash_bin (entity_type, original_id, display_label, record_data, deleted_by) VALUES ('LOAN', ?, ?, ?, ?)", [id, `Loan ${loanCode(id)}`, JSON.stringify(loan), req.user?.id || null]);
+            await connection.execute("DELETE FROM loans WHERE id = ?", [id]);
+            await connection.commit();
+        } finally {
+            connection.release();
         }
         return res.json({ message: "Loan deleted successfully." });
     } catch (error) {

@@ -3,7 +3,7 @@ const { runMigrations } = require("./migrations/runner");
 const express = require('express');
 const {registerAuth} = require('./auth/session');
 const app = express();
-const PORT = Number(process.env.PORT || 5055);
+const PORT = Number(process.env.PORT || 5057);
 app.disable('x-powered-by');
 app.use(express.json({limit:'8kb'}));
 app.get('/', (req,res)=>res.json({message:'Finance Backend Server is running successfully'}));
@@ -11,10 +11,12 @@ app.get('/api/health',(req,res)=>res.json({status:'OK',message:'Server is health
 registerAuth(app);
 const customerRoutes = require("./routers/customerRoutes");
 const loanRoutes = require("./routers/loanRoutes");
+const trashRoutes = require("./routers/trashRoutes");
 const userRoutes = require("./routers/userRoutes");
 const dashboardRoutes = require("./routers/dashboardRoutes");
 app.use("/api/customers", customerRoutes);
 app.use("/api/loans", loanRoutes);
+app.use("/api/trash", trashRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.get("/api/db-health", async (req, res) => {
@@ -28,14 +30,14 @@ app.get("/api/db-health", async (req, res) => {
 });
 async function startServer() {
     const configuredAutoMigrate = process.env.DB_MIGRATIONS_AUTO;
-    const autoMigrate =
-        /^(1|true|yes)$/i.test(configuredAutoMigrate || "");
+    const autoMigrate = configuredAutoMigrate === undefined ||
+        /^(1|true|yes)$/i.test(configuredAutoMigrate);
 
     if (autoMigrate) {
         console.log(`Running pending migrations for ${process.env.DB_NAME} before startup...`);
         await runMigrations();
     } else {
-        console.warn("Automatic database migrations are disabled by DB_MIGRATIONS_AUTO=false.");
+        console.warn("Automatic database migrations are disabled by DB_MIGRATIONS_AUTO.");
     }
 
     app.listen(PORT, process.env.HOST || "127.0.0.1", () => {

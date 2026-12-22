@@ -1,15 +1,15 @@
 import {useState,useEffect,useCallback} from 'react'
 import {BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation} from 'react-router-dom'
-import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
+import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,Trash2,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
 import Header from './components/Header'
 import DashboardPage from './pages/DashboardPage'
-import {CustomersPage,CustomerDetailsPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,UsersPage} from './pages/WorkspacePages'
+import {CustomersPage,CustomerDetailsPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,TrashBinPage,UsersPage} from './pages/WorkspacePages'
 import './styles/dashboard.css'
 import LoginPage from './pages/LoginPage'
 import {currentUser,signOut} from './services/api'
 
 const items=[
-  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Collections','/collections',Banknote,'collections'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due payments','/dues',CalendarClock,'dues'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'reports'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],
+  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Collections','/collections',Banknote,'collections'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due payments','/dues',CalendarClock,'dues'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'reports'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
 ]
 function hasModule(user,moduleKey){return user?.role==='ADMIN'||user?.modules?.includes(moduleKey)}
 function ModuleAccess({user,moduleKey,children}){
@@ -54,17 +54,18 @@ function AuthenticatedRoutes(){
  if(auth.status==='signed-out')return <Routes><Route path="/login" element={<LoginPage onSuccess={user=>setAuth({status:'signed-in',user})}/>}/><Route path="*" element={<Navigate to="/login" replace state={{from:location.pathname+location.search}}/>}/></Routes>
  return <Routes><Route path="/login" element={<Navigate to="/" replace/>}/><Route element={<Shell user={auth.user} onLogout={logout} logoutError={logoutError}/>}>
   <Route index element={<ModuleAccess user={auth.user} moduleKey="dashboard"><DashboardPage user={auth.user}/></ModuleAccess>}/>
-  <Route path="customers" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomersPage/></ModuleAccess>}/>
-  <Route path="customers/:id" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomerDetailsPage/></ModuleAccess>}/>
-  <Route path="loans" element={<ModuleAccess user={auth.user} moduleKey="loans"><LoansPage/></ModuleAccess>}/>
-  <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage gold/></ModuleAccess>}/>
-  <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="dues"><LoansPage dues/></ModuleAccess>}/>
+  <Route path="customers" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomersPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="customers/:id" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomerDetailsPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="loans" element={<ModuleAccess user={auth.user} moduleKey="loans"><LoansPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage user={auth.user} gold/></ModuleAccess>}/>
+  <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="dues"><LoansPage user={auth.user} dues/></ModuleAccess>}/>
   <Route path="collections" element={<ModuleAccess user={auth.user} moduleKey="collections"><CollectionsPage/></ModuleAccess>}/>
   <Route path="transactions" element={<ModuleAccess user={auth.user} moduleKey="transactions"><CollectionsPage transactions/></ModuleAccess>}/>
   <Route path="expenses" element={<ModuleAccess user={auth.user} moduleKey="expenses"><ModulePage title="Expenses" description="Review business costs and expense records."/></ModuleAccess>}/>
   <Route path="reports" element={<ModuleAccess user={auth.user} moduleKey="reports"><ModulePage title="Reports" description="Financial reporting and exports will connect to the approved ledger."/></ModuleAccess>}/>
   <Route path="users" element={<ModuleAccess user={auth.user} moduleKey="admin"><UsersPage/></ModuleAccess>}/>
   <Route path="settings" element={<ModuleAccess user={auth.user} moduleKey="admin"><SettingsPage/></ModuleAccess>}/>
+  <Route path="trash" element={<ModuleAccess user={auth.user} moduleKey="trash"><TrashBinPage user={auth.user}/></ModuleAccess>}/>
   <Route path="no-access" element={<div className="module-empty"><h2>No modules assigned</h2><p>Ask an administrator to grant access to at least one module.</p></div>}/>
   <Route path="*" element={<Navigate to="/" replace/>}/>
  </Route></Routes>

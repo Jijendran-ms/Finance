@@ -8,7 +8,7 @@ const {
 const { promisify } = require("node:util");
 
 const db = require("../config/db");
-const { modules } = require("./modules");
+const { modules, actions } = require("./modules");
 
 const derive = promisify(scrypt);
 
@@ -38,14 +38,40 @@ async function loadModuleAccess(user) {
             "SELECT module_key FROM user_module_access WHERE user_id = ?",
             [user.id]
         );
+        const assigned = rows.map(row => row.module_key);
+        let permissionRows;
+        try {
+            [permissionRows] = await db.execute(
+                "SELECT module_key, action_key FROM user_module_permissions WHERE user_id = ?",
+                [user.id]
+            );
+        } catch (error) {
+            if (error.code !== "ER_NO_SUCH_TABLE") throw error;
+            return {
+                modules: user.role === "ADMIN" ? modules : assigned,
+                permissions: user.role === "ADMIN"
+                    ? Object.fromEntries(modules.map(key => [key, actions]))
+                    : Object.fromEntries(assigned.map(key => [key, actions]))
+            };
+        }
+        const permissions = {};
+        for (const row of permissionRows) {
+            (permissions[row.module_key] ||= []).push(row.action_key);
+        }
         return {
-            modules: user.role === "ADMIN" ? modules : rows.map(row => row.module_key),
+            modules: user.role === "ADMIN" ? modules : Object.keys(permissions).filter(key => permissions[key].includes("view")),
+            permissions: user.role === "ADMIN"
+                ? Object.fromEntries(modules.map(key => [key, actions]))
+                : permissions,
             moduleAccessReady: true
         };
     } catch (error) {
         if (error.code !== "ER_NO_SUCH_TABLE") throw error;
         return {
             modules: user.role === "ADMIN" ? modules : ["dashboard"],
+            permissions: user.role === "ADMIN"
+                ? Object.fromEntries(modules.map(key => [key, actions]))
+                : { dashboard: actions },
             moduleAccessReady: false
         };
     }

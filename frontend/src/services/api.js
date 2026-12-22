@@ -42,6 +42,22 @@ export async function editCustomer(id,customer){
   const {data}=await api.put(`/customers/${id}`,customer)
   return data
 }
+export async function deleteCustomer(id){
+  const {data}=await api.delete(`/customers/${id}`)
+  return data
+}
+export async function getTrash(signal){
+  const {data}=await api.get('/trash',{signal})
+  return data
+}
+export async function restoreTrashItem(id){
+  const {data}=await api.post(`/trash/${id}/restore`)
+  return data
+}
+export async function permanentlyDeleteTrashItem(id){
+  const {data}=await api.delete(`/trash/${id}`)
+  return data
+}
 export async function createLoan(loan){
   const {data}=await api.post('/loans',loan)
   return data

@@ -3,10 +3,52 @@ const { randomBytes, scrypt } = require("node:crypto");
 const { promisify } = require("node:util");
 const db = require("../config/db");
 const { requireAuth, revokeUserSessions } = require("../auth/session");
-const { modules: validModules } = require("../auth/modules");
+const { modules: validModules, actions: validActions } = require("../auth/modules");
 
 const router = express.Router();
 const derive = promisify(scrypt);
+
+function normalizeModuleAccess(moduleInput, permissionInput) {
+    if (!Array.isArray(moduleInput) || moduleInput.some(key => !validModules.includes(key))) return null;
+    if (permissionInput === undefined) {
+        return {
+            modules: [...new Set(moduleInput)],
+            permissions: Object.fromEntries([...new Set(moduleInput)].map(key => [key, ["view"]]))
+        };
+    }
+    if (!permissionInput || typeof permissionInput !== "object" || Array.isArray(permissionInput)) return null;
+    const permissions = {};
+    for (const [moduleKey, selectedActions] of Object.entries(permissionInput)) {
+        if (!validModules.includes(moduleKey) || !Array.isArray(selectedActions) || selectedActions.some(action => !validActions.includes(action))) return null;
+        const uniqueActions = [...new Set(selectedActions)];
+        if (uniqueActions.some(action => action !== "view") && !uniqueActions.includes("view")) return null;
+        if (uniqueActions.length) permissions[moduleKey] = uniqueActions;
+    }
+    const permittedModules = Object.keys(permissions).filter(key => permissions[key].includes("view")).sort();
+    if (permittedModules.join("|") !== [...new Set(moduleInput)].sort().join("|")) return null;
+    return { modules: permittedModules, permissions };
+}
+
+async function replaceModuleAccess(connection, userId, modules, permissions) {
+    await connection.execute("DELETE FROM user_module_access WHERE user_id = ?", [userId]);
+    await connection.execute("DELETE FROM user_module_permissions WHERE user_id = ?", [userId]);
+    if (modules.length) {
+        const modulePlaceholders = modules.map(() => "(?, ?)").join(", ");
+        await connection.execute(
+            `INSERT INTO user_module_access (user_id, module_key) VALUES ${modulePlaceholders}`,
+            modules.flatMap(key => [userId, key])
+        );
+    }
+    const permissionValues = Object.entries(permissions).flatMap(([moduleKey, selectedActions]) =>
+        selectedActions.map(action => [userId, moduleKey, action])
+    );
+    if (permissionValues.length) {
+        await connection.execute(
+            `INSERT INTO user_module_permissions (user_id, module_key, action_key) VALUES ${permissionValues.map(() => "(?, ?, ?)").join(", ")}`,
+            permissionValues.flat()
+        );
+    }
+}
 
 router.use(requireAuth, (req, res, next) => {
     if (req.user.role !== "ADMIN") {
@@ -22,8 +64,10 @@ router.get("/", async (_req, res) => {
              FROM users ORDER BY id DESC`
         );
         let moduleRows = [];
+        let permissionRows = [];
         try {
             [moduleRows] = await db.execute("SELECT user_id, module_key FROM user_module_access");
+            [permissionRows] = await db.execute("SELECT user_id, module_key, action_key FROM user_module_permissions");
         } catch (error) {
             if (error.code !== "ER_NO_SUCH_TABLE") throw error;
             console.warn("User module access migration is pending; returning existing accounts with safe fallback access.");
@@ -34,9 +78,18 @@ router.get("/", async (_req, res) => {
             assigned.push(row.module_key);
             accessByUser.set(String(row.user_id), assigned);
         }
+        const permissionsByUser = new Map();
+        for (const row of permissionRows) {
+            const permissions = permissionsByUser.get(String(row.user_id)) || {};
+            (permissions[row.module_key] ||= []).push(row.action_key);
+            permissionsByUser.set(String(row.user_id), permissions);
+        }
         res.json(users.map(user => ({
             ...user,
-            modules: user.role === "ADMIN" ? validModules : accessByUser.get(String(user.id)) || ["dashboard"]
+            modules: user.role === "ADMIN" ? validModules : accessByUser.get(String(user.id)) || ["dashboard"],
+            permissions: user.role === "ADMIN"
+                ? Object.fromEntries(validModules.map(key => [key, [...validActions]]))
+                : permissionsByUser.get(String(user.id)) || {}
         })));
     } catch (error) {
         console.error("User fetch error:", error.code);
@@ -47,10 +100,11 @@ router.get("/", async (_req, res) => {
 
 router.post("/", async (req, res) => {
     const { username, full_name, password, role = "STAFF", status = "ACTIVE" } = req.body || {};
-    const assignedModules = req.body?.modules === undefined ? ["dashboard"] : req.body.modules;
-    if (!Array.isArray(assignedModules) || assignedModules.some(moduleKey => !validModules.includes(moduleKey))) {
+    const access = normalizeModuleAccess(req.body?.modules === undefined ? ["dashboard"] : req.body.modules, req.body?.permissions);
+    if (!access) {
         return res.status(400).json({ message: "Choose valid module access options." });
     }
+    const { modules: assignedModules, permissions } = access;
     if (role === "STAFF" && assignedModules.length === 0) {
         return res.status(400).json({ message: "Choose at least one module for a staff account." });
     }
@@ -79,14 +133,7 @@ router.post("/", async (req, res) => {
                 [username.trim(), hash.toString("hex"), salt, full_name.trim(), role, status]
             );
             result = inserted;
-            if (assignedModules.length) {
-                const placeholders = assignedModules.map(() => "(?, ?)").join(", ");
-                const values = assignedModules.flatMap(moduleKey => [inserted.insertId, moduleKey]);
-                await connection.execute(
-                    `INSERT INTO user_module_access (user_id, module_key) VALUES ${placeholders}`,
-                    values
-                );
-            }
+            await replaceModuleAccess(connection, inserted.insertId, assignedModules, permissions);
             await connection.commit();
         } catch (error) {
             await connection.rollback();
@@ -111,10 +158,11 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
     const id = Number(req.params.id);
     const { username, full_name, role, status, password } = req.body || {};
-    const assignedModules = req.body?.modules === undefined ? ["dashboard"] : req.body.modules;
-    if (!Array.isArray(assignedModules) || assignedModules.some(moduleKey => !validModules.includes(moduleKey))) {
+    const access = normalizeModuleAccess(req.body?.modules === undefined ? ["dashboard"] : req.body.modules, req.body?.permissions);
+    if (!access) {
         return res.status(400).json({ message: "Choose valid module access options." });
     }
+    const { modules: assignedModules, permissions } = access;
     if (role === "STAFF" && assignedModules.length === 0) {
         return res.status(400).json({ message: "Choose at least one module for a staff account." });
     }
@@ -160,15 +208,7 @@ router.put("/:id", async (req, res) => {
             } else {
                 await connection.execute("UPDATE users SET username = ?, full_name = ?, role = ?, status = ? WHERE id = ?", [username.trim(), full_name.trim(), role, status, id]);
             }
-            await connection.execute("DELETE FROM user_module_access WHERE user_id = ?", [id]);
-            if (assignedModules.length) {
-                const placeholders = assignedModules.map(() => "(?, ?)").join(", ");
-                const values = assignedModules.flatMap(moduleKey => [id, moduleKey]);
-                await connection.execute(
-                    `INSERT INTO user_module_access (user_id, module_key) VALUES ${placeholders}`,
-                    values
-                );
-            }
+            await replaceModuleAccess(connection, id, assignedModules, permissions);
             await connection.commit();
         } catch (error) {
             await connection.rollback();
@@ -176,7 +216,7 @@ router.put("/:id", async (req, res) => {
         } finally {
             connection.release();
         }
-        if (password) revokeUserSessions(id);
+        if (password || target.role !== "ADMIN") revokeUserSessions(id);
         if (target.status === "ACTIVE" && status === "INACTIVE") {
             revokeUserSessions(id);
         }

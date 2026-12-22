@@ -1,10 +1,10 @@
 const express = require("express");
 const db = require("../config/db");
 const { requireAuth } = require("../auth/session");
-const { requireModule } = require("../auth/modules");
+const { requirePermission } = require("../auth/modules");
 
 const router = express.Router();
-router.use(requireAuth, requireModule("dashboard"));
+router.use(requireAuth, requirePermission("dashboard", "view"));
 
 router.get("/", async (_req, res) => {
     try {

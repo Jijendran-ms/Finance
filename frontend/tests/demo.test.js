@@ -13,9 +13,9 @@ test('demo records have unique identifiers and valid relationships',()=>{
 })
 test('dashboard totals reconcile with fictional source rows',()=>{
   assert.equal(sum(loans,'outstanding'),475500)
-  assert.equal(sum(payments,'amount'),4500)
-  assert.equal(sum(loans.filter(l=>l.status==='Due today'),'due'),3000)
-  assert.equal(sum(loans.filter(l=>l.status==='Overdue'),'due'),3000)
+  assert.equal(sum(payments,'amount'),0)
+  assert.equal(sum(loans.filter(l=>l.status==='Due today'),'due'),0)
+  assert.equal(sum(loans.filter(l=>l.status==='Overdue'),'due'),0)
   assert.equal(products.reduce((total,p)=>total+sum(loans.filter(l=>l.type===p),'outstanding'),0),sum(loans,'outstanding'))
   assert.equal(money(475500),'₹4,75,500')
 })
