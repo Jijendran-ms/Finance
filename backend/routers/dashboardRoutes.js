@@ -14,9 +14,11 @@ router.get("/", async (_req, res) => {
         const [[loanSummary]] = await db.execute(
             `SELECT COUNT(*) AS total,
                     COALESCE(SUM(principal_amount), 0) AS principal,
-                    COALESCE(SUM(status = 'ACTIVE'), 0) AS active,
-                    COALESCE(SUM(status = 'PENDING'), 0) AS pending
-             FROM loans`
+                    COALESCE(SUM(l.status = 'ACTIVE'), 0) AS active,
+                    COALESCE(SUM(l.status = 'PENDING' AND a.loan_id IS NULL), 0) AS pending,
+                    COALESCE(SUM(l.status = 'PENDING' AND a.decision = 'APPROVED'), 0) AS approved_pending,
+                    COALESCE(SUM(a.decision = 'REJECTED'), 0) AS rejected
+             FROM loans l LEFT JOIN loan_approval_decisions a ON a.loan_id = l.id`
         );
         const [products] = await db.execute(
             `SELECT product, COUNT(*) AS loan_count,
@@ -29,6 +31,8 @@ router.get("/", async (_req, res) => {
             principal: Number(loanSummary.principal),
             activeLoans: Number(loanSummary.active),
             pendingLoans: Number(loanSummary.pending),
+            approvedPendingLoans: Number(loanSummary.approved_pending),
+            rejectedLoans: Number(loanSummary.rejected),
             products: products.map(row => ({
                 product: row.product,
                 loanCount: Number(row.loan_count),

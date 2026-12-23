@@ -4,7 +4,7 @@ import {Plus,Info,Database,ArrowRight,Trash2,Undo2,UserRoundPlus,Eye,EyeOff,Down
 import {PageHeading,Button,Panel,DataTable,Field,Badge} from '../components/ui'
 import SearchBar from '../components/SearchBar'
 import {loans,payments,products,money} from '../data/demo'
-import {checkDatabase,createCustomer,editCustomer,deleteCustomer,createLoan,createGoldLoan,deleteLoan,getCustomer,getCustomers,getCustomersForLoans,getLoans,getUsers,createUser,editUser,deleteUser,getTrash,restoreTrashItem,permanentlyDeleteTrashItem} from '../services/api'
+import {checkDatabase,createCustomer,editCustomer,deleteCustomer,createLoan,createGoldLoan,editLoan,deleteLoan,getCustomer,getCustomers,getCustomersForLoans,getAvailableLoanProducts,getLoans,getUsers,createUser,editUser,deleteUser,getTrash,restoreTrashItem,permanentlyDeleteTrashItem,emptyTrash} from '../services/api'
 
 function useQuery(){
  const [params,setParams]=useSearchParams()
@@ -36,11 +36,11 @@ function PasswordField({label,name,autoComplete='new-password'}){
  return <div className="field"><label htmlFor={id}>{label}</label><div className="password-input"><input id={id} name={name} type={visible?'text':'password'} required minLength="8" maxLength="256" autoComplete={autoComplete}/><button type="button" className="password-toggle" aria-label={visible?'Hide password':'Show password'} aria-pressed={visible} onClick={()=>setVisible(v=>!v)}>{visible?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></div>
 }
 const MODULE_OPTIONS=[
- ['dashboard','Dashboard'],['customers','Customers'],['loans','Loan accounts'],
+ ['dashboard','Dashboard'],['customers','Customers'],['loans','Loan accounts'],['loanApproval','Loan Approval'],['loanProducts','Loan Product Master'],
  ['collections','Collections'],['goldLoans','Gold loans'],['dues','Due payments'],
  ['transactions','Transactions'],['expenses','Expenses'],['reports','Reports'],['trash','Trash bin']
 ]
-const MODULE_ACTIONS=[['view','View'],['edit','Edit'],['share','Share'],['delete','Delete']]
+const MODULE_ACTIONS=[['view','View'],['edit','Edit'],['share','Export'],['delete','Delete']]
 const moduleLabel=key=>MODULE_OPTIONS.find(([moduleKey])=>moduleKey===key)?.[1]||key
 function ModuleAccessField({initialModules=['dashboard'],initialPermissions}){
  const [permissions,setPermissions]=useState(()=>initialPermissions||Object.fromEntries(initialModules.map(key=>[key,['view']])))
@@ -52,7 +52,7 @@ function ModuleAccessField({initialModules=['dashboard'],initialPermissions}){
    return {...current,[moduleKey]:[...selected]}
   })
  }
- return <fieldset className="module-access-field"><legend>Module access</legend><p>Select what this account can do in each module. Edit, Share and Delete require View access. Admin accounts always have full access.</p><div className="module-permission-table"><div className="module-permission-row module-permission-header"><strong>Module</strong>{MODULE_ACTIONS.map(([key,label])=><strong key={key}>{label}</strong>)}</div>{MODULE_OPTIONS.map(([moduleKey,label])=><div className="module-permission-row" key={moduleKey}><strong>{label}</strong>{MODULE_ACTIONS.map(([action,label])=><label key={action} aria-label={`${label} ${moduleLabel(moduleKey)}`}><input type="checkbox" name="modulePermissions" value={`${moduleKey}:${action}`} checked={(permissions[moduleKey]||[]).includes(action)} onChange={event=>toggle(moduleKey,action,event.target.checked)}/></label>)}</div>)}</div></fieldset>
+ return <fieldset className="module-access-field"><legend>Module access</legend><p>Select what this account can do in each module. Edit, Export and Delete require View access. Admin accounts always have full access.</p><div className="module-permission-table"><div className="module-permission-row module-permission-header"><strong>Module</strong>{MODULE_ACTIONS.map(([key,label])=><strong key={key}>{label}</strong>)}</div>{MODULE_OPTIONS.map(([moduleKey,label])=><div className="module-permission-row" key={moduleKey}><strong>{label}</strong>{MODULE_ACTIONS.map(([action,label])=><label key={action} aria-label={`${label} ${moduleLabel(moduleKey)}`}><input type="checkbox" name="modulePermissions" value={`${moduleKey}:${action}`} checked={(permissions[moduleKey]||[]).includes(action)} onChange={event=>toggle(moduleKey,action,event.target.checked)}/></label>)}</div>)}</div></fieldset>
 }
 function moduleAccessFromForm(form){
  const permissions={}
@@ -83,32 +83,86 @@ function CustomerEditForm({customer,onClose,onSaved}){
 }
 function LoanForm({onClose,onSaved,defaultProduct="",goldOnly=false}){
  const [availableCustomers,setAvailableCustomers]=useState([])
- const [loadingCustomers,setLoadingCustomers]=useState(true)
- const [customerError,setCustomerError]=useState('')
+ const [availableProducts,setAvailableProducts]=useState([])
+ const [productId,setProductId]=useState('')
+ const [loading,setLoading]=useState(true)
+ const [loadError,setLoadError]=useState('')
  const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
  const [success,setSuccess]=useState('')
+ const selected=availableProducts.find(p=>String(p.id)===productId)
+ const currency=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value))
  useEffect(()=>{
   const controller=new AbortController()
-  getCustomersForLoans(controller.signal).then(data=>setAvailableCustomers(data)).catch(error=>{
-   if(!controller.signal.aborted)setCustomerError(error.response?.data?.message||'Could not load customers from the database.')
-  }).finally(()=>{if(!controller.signal.aborted)setLoadingCustomers(false)})
+  Promise.all([getCustomersForLoans(controller.signal),getAvailableLoanProducts(controller.signal,goldOnly)])
+   .then(([customers,items])=>{
+    if(controller.signal.aborted)return
+    setAvailableCustomers(customers)
+    setAvailableProducts(items)
+    const preferred=items.find(p=>p.product_name===defaultProduct)
+    setProductId(preferred?String(preferred.id):items.length===1?String(items[0].id):'')
+   }).catch(err=>{
+    if(!controller.signal.aborted)setLoadError(err.response?.data?.message||'Could not load customers or products.')
+   }).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
   return ()=>controller.abort()
- },[])
+ },[goldOnly,defaultProduct])
  async function submit(e){
-  e.preventDefault();setError('');setSuccess('');setSaving(true)
+  e.preventDefault()
+  if(!selected||saving)return
+  setError('');setSuccess('');setSaving(true)
   const formElement=e.currentTarget
   const form=new FormData(formElement)
+  const loan={
+   customer_id:form.get('customer_id'),
+   loan_product_id:selected.id,
+   loan_tenure:form.get('loan_tenure'),
+   principal_amount:form.get('principal_amount'),
+   notes:form.get('notes'),
+   terms_version:selected.terms_version
+  }
   try{
-   const loan={customer_id:form.get('customer_id'),product:form.get('product'),principal_amount:form.get('principal_amount'),notes:form.get('notes')}
    const result=goldOnly?await createGoldLoan(loan):await createLoan(loan)
-   setSuccess(`${result.loan_code} was saved successfully. Status: ${result.status.toLowerCase()}.`)
+   setSuccess(result.loan_code+' saved successfully. Status: Pending.')
    formElement.reset()
    await onSaved()
-  }catch(err){setError(err.response?.data?.message||'Could not save this loan. Check your sign-in and database connection.')}
-  finally{setSaving(false)}
+  }catch(err){
+   setError(err.response?.data?.message||'Could not save this loan. Check the loan list before retrying.')
+  }finally{setSaving(false)}
  }
- return <Panel title={goldOnly?'New gold loan':'New loan'} subtitle="Enter loan details for an existing customer. The loan will be saved to the database." action={<Button variant="secondary" onClick={onClose}>Close</Button>}><form className="form-grid" onSubmit={submit}><Field label="Customer"><select name="customer_id" required defaultValue="" disabled={loadingCustomers||!availableCustomers.length}><option value="" disabled>{loadingCustomers?'Loading customers…':availableCustomers.length?'Select a customer':'No customers available'}</option>{availableCustomers.map(c=><option key={c.id} value={c.id}>{c.full_name} · {c.customer_code}</option>)}</select></Field><Field label="Loan product"><select name="product" required defaultValue={defaultProduct} disabled={goldOnly}><option value="" disabled>Select loan product</option>{(goldOnly?['Gold Loan']:products).map(p=><option key={p}>{p}</option>)}</select></Field><Field label="Principal amount (₹)"><input name="principal_amount" required type="number" min="0.01" max="9999999999999.99" step="0.01" placeholder="0.00"/></Field><Field label="Notes"><textarea name="notes" maxLength="2000" placeholder="Optional notes"/></Field>{customerError&&<p role="alert" className="notice">{customerError}</p>}{!loadingCustomers&&!customerError&&!availableCustomers.length&&<p className="notice">No customers found. <Link to="/customers">Create a customer</Link> first.</p>}{error&&<p role="alert" className="notice">{error}</p>}{success&&<p role="status" className="notice">{success}</p>}<div className="form-actions"><Button type="submit" disabled={saving||loadingCustomers||!availableCustomers.length}>{saving?'Saving…':goldOnly?'Create gold loan':'Create loan'}</Button><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button></div></form></Panel>
+ return <Panel title={goldOnly?'New gold loan':'New loan'} subtitle="Review the active product terms before submitting a pending loan." action={<Button variant="secondary" disabled={saving} onClick={onClose}>Close</Button>}>
+  <form className="form-grid" onSubmit={submit}>
+   <Field label="Customer"><select name="customer_id" required defaultValue="" disabled={loading||saving||!availableCustomers.length}>
+    <option value="" disabled>{loading?'Loading customers…':'Select a customer'}</option>
+    {availableCustomers.map(c=><option key={c.id} value={c.id}>{c.full_name} · {c.customer_code}</option>)}
+   </select></Field>
+   <Field label="Loan product"><select name="loan_product_id" required value={productId} disabled={loading||saving||!availableProducts.length} onChange={e=>{setProductId(e.target.value);setError('');setSuccess('')}}>
+    <option value="" disabled>{loading?'Loading products…':'Select a product'}</option>
+    {availableProducts.map(p=><option key={p.id} value={p.id}>{p.product_code} · {p.product_name}</option>)}
+   </select></Field>
+   {selected&&<>
+    <div className="notice" style={{gridColumn:'1 / -1'}}>
+     <strong>{selected.product_name} — product terms</strong>
+     <div>Amount: {currency(selected.min_amount)} – {currency(selected.max_amount)}</div>
+     <div>Interest: {Number(selected.interest_rate)}% / {selected.interest_period.toLowerCase()} · {selected.interest_method.replaceAll('_',' ').toLowerCase()}</div>
+     <div>Repayment: {selected.repayment_frequency.replaceAll('_',' ').toLowerCase()}</div>
+     <div>Tenure: {selected.min_tenure}–{selected.max_tenure} {selected.tenure_unit.toLowerCase()}</div>
+     <div>Processing fee: {selected.processing_fee_type==='FIXED'?currency(selected.processing_fee):Number(selected.processing_fee)+'%'}</div>
+    </div>
+    <Field label="Principal amount (₹)"><input key={'amount-'+selected.id} name="principal_amount" type="number" required min={selected.min_amount} max={selected.max_amount} step="0.01" disabled={saving}/></Field>
+    <Field label={'Tenure ('+selected.tenure_unit.toLowerCase()+')'}><input key={'tenure-'+selected.id} name="loan_tenure" type="number" required min={selected.min_tenure} max={selected.max_tenure} step="1" disabled={saving}/></Field>
+   </>}
+   <Field label="Notes"><textarea name="notes" maxLength="2000" placeholder="Optional notes" disabled={saving}/></Field>
+   {loadError&&<p role="alert" className="notice">{loadError}</p>}
+   {!loading&&!loadError&&!availableCustomers.length&&<p className="notice">No active customers. <Link to="/customers">Open customers</Link>.</p>}
+   {!loading&&!loadError&&!availableProducts.length&&<p className="notice">No active products in this category. Ask an administrator to configure and activate a product.</p>}
+   {error&&<p role="alert" className="notice">{error}</p>}
+   {success&&<p role="status" className="notice">{success}</p>}
+   <div className="form-actions">
+    <Button type="submit" disabled={saving||loading||Boolean(loadError)||!selected||!availableCustomers.length}>{saving?'Saving…':'Submit loan'}</Button>
+    <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
+   </div>
+  </form>
+ </Panel>
 }
 export function CustomersPage({user}){
  const [params,update]=useQuery()
@@ -141,18 +195,32 @@ export function CustomerDetailsPage({user}){
  if(loading)return <p className="empty">Loading customer details…</p>
  if(error)return <><PageHeading title="Customer details"/><p role="alert" className="notice">{error}</p><Link className="button secondary" to="/customers"><ArrowLeft size={16}/> Back to customers</Link></>
  const status=customer.status==='ACTIVE'?'Active':'In-active'
- return <><PageHeading title={customer.full_name} description="Customer profile and saved loan accounts." action={<div className="heading-actions">{canEdit&&<Button variant="secondary" onClick={()=>setEditing(v=>!v)}>{editing?'Close edit':'Edit customer'}</Button>}<Link className="button secondary" to="/customers"><ArrowLeft size={16}/> Customers</Link></div>}/>{editing&&canEdit&&<CustomerEditForm customer={customer} onClose={()=>setEditing(false)} onSaved={async()=>{const updated=await getCustomer(id);setCustomer(updated);setEditing(false)}}/>}<Panel title="Customer information" subtitle={customer.customer_code}><div className="customer-details-grid">{[['Customer ID',customer.customer_code],['Name',customer.full_name],['Location',customer.city||customer.district||'—'],['Onboarding date',formatDate(customer.onboarding_date||customer.created_at)],['Status',status],['Mobile',customer.mobile_number],['Email',customer.email||'—'],['Address',customer.address||'—'],['Occupation',customer.occupation||'—']].map(([label,value])=><div className="customer-detail" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></Panel><Panel title="Loan plans" subtitle={`${customer.loans.length} saved loan${customer.loans.length===1?'':'s'}`}>{customer.loans.length?<DataTable rows={customer.loans} columns={[{key:'loan_code',label:'Loan ID'},{key:'product',label:'Loan plan'},{key:'principal_amount',label:'Principal',render:r=>money(Number(r.principal_amount))},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'created_at',label:'Created',render:r=>new Date(r.created_at).toLocaleDateString()}]}/>:<p className="empty">No loan plans are linked to this customer yet.</p>}</Panel></>
+ return <><PageHeading title={customer.full_name} description="Customer profile and saved loan accounts." action={<div className="heading-actions">{canEdit&&<Button variant="secondary" onClick={()=>setEditing(v=>!v)}>{editing?'Close edit':'Edit customer'}</Button>}<Link className="button secondary" to="/customers"><ArrowLeft size={16}/> Customers</Link></div>}/>{editing&&canEdit&&<CustomerEditForm customer={customer} onClose={()=>setEditing(false)} onSaved={async()=>{const updated=await getCustomer(id);setCustomer(updated);setEditing(false)}}/>}<Panel title="Customer information" subtitle={customer.customer_code}><div className="customer-details-grid">{[['Customer ID',customer.customer_code],['Name',customer.full_name],['Location',customer.city||customer.district||'—'],['Onboarding date',formatDate(customer.onboarding_date||customer.created_at)],['Status',status],['Mobile',customer.mobile_number],['Email',customer.email||'—'],['Address',customer.address||'—'],['Occupation',customer.occupation||'—']].map(([label,value])=><div className="customer-detail" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></Panel><Panel title="Loan plans" subtitle={`${customer.loans.length} saved loan${customer.loans.length===1?'':'s'}`}>{customer.loans.length?<DataTable rows={customer.loans} columns={[{key:'loan_code',label:'Loan ID'},{key:'product',label:'Loan plan'},{key:'principal_amount',label:'Principal',render:r=>money(Number(r.principal_amount))},{key:'status',label:'Status',render:r=><Badge>{loanDisplayStatus(r)}</Badge>},{key:'created_at',label:'Created',render:r=>new Date(r.created_at).toLocaleDateString()}]}/>:<p className="empty">No loan plans are linked to this customer yet.</p>}</Panel></>
+}
+function loanDisplayStatus(loan){
+ if(loan.approval_decision==='REJECTED')return 'Rejected'
+ if(loan.status==='PENDING')return loan.approval_decision==='APPROVED'?'Approved':'Pending'
+ return loan.status==='ACTIVE'?'Active':loan.status==='CLOSED'?'Closed':loan.status||'Unknown'
 }
 export function LoansPage({user,gold=false,dues=false}){
  const [params,update]=useQuery()
- const q=params.get('q')||'',type=gold?'Gold Loan':params.get('type')||'',status=params.get('status')||''
+ const q=params.get('q')||'',type=gold?'':params.get('type')||'',status=params.get('status')||''
  const permissionKey=gold?'goldLoans':dues?'dues':'loans'
  const canEdit=!dues&&(user?.role==='ADMIN'||user?.permissions?.[permissionKey]?.includes('edit'))
  const canShare=!dues&&(user?.role==='ADMIN'||user?.permissions?.[permissionKey]?.includes('share'))
  const canDelete=!dues&&(user?.role==='ADMIN'||user?.permissions?.[permissionKey]?.includes('delete'))
- const [savedLoans,setSavedLoans]=useState([]),[loadingLoans,setLoadingLoans]=useState(!dues),[loanLoadError,setLoanLoadError]=useState(''),[deletingLoan,setDeletingLoan]=useState(null)
- const refreshLoans=useCallback(async()=>{setLoanLoadError('');setLoadingLoans(true);try{const data=await getLoans(undefined,gold);setSavedLoans(data.map(l=>({recordId:l.id,id:l.loan_code,customer:l.full_name+' · '+l.customer_code,type:l.product,principal:Number(l.principal_amount),status:l.status==='PENDING'?'Pending':l.status==='ACTIVE'?'Active':'Closed'})))}catch(e){setLoanLoadError(e.response?.data?.message||'Could not load saved loans. Check your sign-in and database connection.')}finally{setLoadingLoans(false)}},[gold])
+ const [savedLoans,setSavedLoans]=useState([]),[loadingLoans,setLoadingLoans]=useState(!dues),[loanLoadError,setLoanLoadError]=useState(''),[loanNotice,setLoanNotice]=useState(''),[deletingLoan,setDeletingLoan]=useState(null),[editingLoan,setEditingLoan]=useState(null),[savingLoan,setSavingLoan]=useState(false)
+ const refreshLoans=useCallback(async()=>{setLoanLoadError('');setLoadingLoans(true);try{const data=await getLoans(undefined,gold);setSavedLoans(data.map(l=>({recordId:l.id,id:l.loan_code,customer:l.full_name+' · '+l.customer_code,type:l.product,principal:Number(l.principal_amount),notes:l.notes||'',status:loanDisplayStatus(l),loanProtected:Boolean(l.approval_decision||Number(l.terms_completed))})))}catch(e){setLoanLoadError(e.response?.data?.message||'Could not load saved loans. Check your sign-in and database connection.')}finally{setLoadingLoans(false)}},[gold])
+ async function saveLoanEdit(event){
+  event.preventDefault();if(!editingLoan||savingLoan)return
+  const form=new FormData(event.currentTarget);setLoanLoadError('');setLoanNotice('');setSavingLoan(true)
+  try{await editLoan(editingLoan.recordId,{principal_amount:form.get('principal_amount'),notes:form.get('notes')});setEditingLoan(null);await refreshLoans();setLoanNotice(`${editingLoan.id} updated successfully.`)}
+  catch(e){setLoanLoadError(e.response?.data?.message||'Could not update this loan account.')}
+  finally{setSavingLoan(false)}
+ }
  async function removeLoan(row){
+  if(row.loanProtected)return
+
   if(!window.confirm(`Delete loan ${row.id}? This cannot be undone.`))return
   setDeletingLoan(row.recordId);setLoanLoadError('')
   try{await deleteLoan(row.recordId,gold);await refreshLoans()}
@@ -162,8 +230,8 @@ export function LoansPage({user,gold=false,dues=false}){
  useEffect(()=>{if(!dues)refreshLoans()},[dues,refreshLoans])
  const sourceRows=dues?loans:savedLoans
  const rows=filterRows(sourceRows,q).filter(l=>(!type||l.type===type)&&(!status||l.status===status)&&(!dues||l.due>0))
- const columns=dues?[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'outstanding',label:'Outstanding',render:r=>money(r.outstanding)},{key:'due',label:'Due amount',render:r=>money(r.due)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>}]:[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},...(canDelete?[{key:'delete',label:'Delete',render:r=><Button variant="secondary" disabled={deletingLoan!==null} onClick={()=>removeLoan(r)}><Trash2 size={15}/>{deletingLoan===r.recordId?'Deleting…':'Delete'}</Button>}]:[])]
- return <><PageHeading title={gold?'Gold loans':dues?'Due payments':'Loan accounts'} description={dues?'Review accounts with due or overdue amounts.':'Create and review saved loan records by customer, product and status.'} action={!dues&&<div className="heading-actions">{canShare&&<Button variant="secondary" disabled={loadingLoans||rows.length===0} onClick={()=>exportLoans(rows)}><Download size={18}/> Export</Button>}{canEdit&&<Button onClick={()=>update('new','1')}><Plus size={18}/> New loan</Button>}</div>}/>{params.get('new')==='1'&&canEdit&&<LoanForm goldOnly={gold} defaultProduct={type} onClose={()=>update('new','')} onSaved={refreshLoans}/>}<Panel title={dues?'Payment schedule preview':'Loan history'} subtitle={dues?rows.length+' matching demo records':rows.length+' saved loans'}><div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search loan or customer"/>{!gold&&<select aria-label="Loan product" value={type} onChange={e=>update('type',e.target.value)}><option value="">All products</option>{products.map(p=><option key={p}>{p}</option>)}</select>}<select aria-label="Loan status" value={status} onChange={e=>update('status',e.target.value)}><option value="">All statuses</option>{(dues?['Due today','Overdue']:['Pending','Active','Closed']).map(p=><option key={p}>{p}</option>)}</select></div>{!dues&&loanLoadError&&<p className="notice" role="alert">{loanLoadError}</p>}{!dues&&loadingLoans?<p className="empty">Loading saved loans…</p>:<DataTable rows={rows} columns={columns}/>}</Panel></>
+ const columns=dues?[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'outstanding',label:'Outstanding',render:r=>money(r.outstanding)},{key:'due',label:'Due amount',render:r=>money(r.due)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>}]:[{key:'id',label:'Loan ID'},{key:'customer',label:'Customer'},{key:'type',label:'Product'},{key:'principal',label:'Principal',render:r=>money(r.principal)},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},...(!gold&&canEdit?[{key:'edit',label:'Edit',render:r=><Button variant="secondary" disabled={savingLoan||deletingLoan!==null} onClick={()=>{setLoanNotice('');setLoanLoadError('');setEditingLoan(r)}}>Edit</Button>}]:[]),...(canDelete?[{key:'delete',label:'Delete',render:r=>(r.loanProtected?<span title="Loans with approval or completed-terms history are protected from deletion">Protected</span>:(<Button variant="secondary" disabled={deletingLoan!==null||savingLoan} onClick={()=>removeLoan(r)}><Trash2 size={15}/>{deletingLoan===r.recordId?'Deleting…':'Delete'}</Button>))}]:[])]
+ return <><PageHeading title={gold?'Gold loans':dues?'Due payments':'Loan accounts'} description={dues?'Review accounts with due or overdue amounts.':'Create and review saved loan records by customer, product and status.'} action={!dues&&<div className="heading-actions">{canShare&&<Button variant="secondary" disabled={loadingLoans||rows.length===0} onClick={()=>exportLoans(rows)}><Download size={18}/> Export</Button>}{canEdit&&<Button onClick={()=>update('new','1')}><Plus size={18}/> New loan</Button>}</div>}/>{params.get('new')==='1'&&canEdit&&<LoanForm key={(gold?'gold':'loan')+':'+type} goldOnly={gold} defaultProduct={type} onClose={()=>update('new','')} onSaved={refreshLoans}/>}<Panel title={dues?'Payment schedule preview':'Loan history'} subtitle={dues?rows.length+' matching demo records':rows.length+' saved loans'}>{editingLoan&&<form className="form-grid" onSubmit={saveLoanEdit}><h3>Edit loan {editingLoan.id}</h3><Field label="Customer"><input value={editingLoan.customer} disabled/></Field><Field label="Product"><input value={editingLoan.type} disabled/></Field><Field label="Principal amount (₹)"><input name="principal_amount" required type="number" min="0.01" max="9999999999999.99" step="0.01" defaultValue={editingLoan.principal.toFixed(2)}/></Field><Field label="Notes"><textarea name="notes" maxLength="2000" defaultValue={editingLoan.notes}/></Field><div className="form-actions"><Button type="submit" disabled={savingLoan}>{savingLoan?'Saving…':'Save changes'}</Button><Button type="button" variant="secondary" disabled={savingLoan} onClick={()=>setEditingLoan(null)}>Cancel</Button></div></form>}<div className="filters"><SearchBar value={q} onChange={v=>update('q',v)} placeholder="Search loan or customer"/>{!gold&&<select aria-label="Loan product" value={type} onChange={e=>update('type',e.target.value)}><option value="">All products</option>{[...new Set(dues?products:[...savedLoans.map(row=>row.type),...(type?[type]:[])])].sort().map(p=><option key={p}>{p}</option>)}</select>}<select aria-label="Loan status" value={status} onChange={e=>update('status',e.target.value)}><option value="">All statuses</option>{(dues?['Due today','Overdue']:['Pending','Approved','Rejected','Active','Closed']).map(p=><option key={p}>{p}</option>)}</select></div>{!dues&&loanLoadError&&<p className="notice" role="alert">{loanLoadError}</p>}{!dues&&loanNotice&&<p className="notice" role="status">{loanNotice}</p>}{!dues&&loadingLoans?<p className="empty">Loading saved loans…</p>:<DataTable rows={rows} columns={columns}/>}</Panel></>
 }
 export function CollectionsPage({transactions=false}){
  const [q,setQ]=useState('')
@@ -190,12 +258,17 @@ export function TrashBinPage({user}){
   try{await restoreTrashItem(item.id);await refresh();setNotice(`${item.display_label} restored successfully.`)}catch(e){setError(e.response?.data?.message||'Could not restore this item.')}finally{setBusyId(null)}
  }
  async function permanentlyDelete(item){
-  if(!window.confirm(`Permanently delete ${item.display_label}? This cannot be undone.`))return
+  if(!window.confirm('Are you sure you want to permanently delete this record? This action cannot be undone. The released ID will be available for reuse.'))return
   setBusyId(item.id);setError('');setNotice('')
   try{await permanentlyDeleteTrashItem(item.id);await refresh();setNotice('Item permanently deleted.')}catch(e){setError(e.response?.data?.message||'Could not permanently delete this item.')}finally{setBusyId(null)}
  }
- const rows=items.map(item=>({...item,type:item.entity_type==='CUSTOMER'?'Customer':'Loan',deleted_at:new Date(item.deleted_at).toLocaleString()}))
- return <><PageHeading title="Trash bin" description="Deleted customers and loans are kept here until restored or permanently deleted."/><Panel title="Deleted records" subtitle={`${items.length} item${items.length===1?'':'s'}`}>{error&&<p className="notice" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}{loading?<p className="empty">Loading Trash bin…</p>:<DataTable rows={rows} columns={[{key:'type',label:'Type'},{key:'display_label',label:'Record'},{key:'deleted_at',label:'Deleted'},...(canRestore?[{key:'restore',label:'Restore',render:r=><Button variant="secondary" disabled={busyId!==null} onClick={()=>restore(r)}><Undo2 size={15}/>{busyId===r.id?'Working…':'Restore'}</Button>}]:[]),...(canDelete?[{key:'delete',label:'Delete forever',render:r=><Button variant="secondary" disabled={busyId!==null} onClick={()=>permanentlyDelete(r)}><Trash2 size={15}/>Delete forever</Button>}]:[])]} empty="Trash bin is empty."/>}</Panel></>
+ async function emptyAll(){
+  if(!window.confirm('Are you sure you want to permanently delete this record? This action cannot be undone. The released ID will be available for reuse.'))return
+  setBusyId('all');setError('');setNotice('')
+  try{const result=await emptyTrash();await refresh();setNotice(result.message||'Trash bin emptied successfully.')}catch(e){setError(e.response?.data?.message||'Could not empty the Trash bin.')}finally{setBusyId(null)}
+ }
+ const rows=items.map(item=>{const data=typeof item.record_data==='string'?JSON.parse(item.record_data):item.record_data;const loanProduct=data?.product;return {...item,type:item.entity_type==='CUSTOMER'?'Customer':loanProduct==='Gold Loan'?'Gold loan':'Loan account',deleted_at:new Date(item.deleted_at).toLocaleString()}})
+ return <><PageHeading title="Trash bin" description="Deleted customers and loans are kept here until restored or permanently deleted."/><Panel title="Deleted records" subtitle={`${items.length} item${items.length===1?'':'s'}`} action={canDelete&&items.length>0&&<Button variant="secondary" disabled={busyId!==null} onClick={emptyAll}><Trash2 size={15}/>Empty Trash Bin</Button>}>{error&&<p className="notice" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}{loading?<p className="empty">Loading Trash bin…</p>:<DataTable rows={rows} columns={[{key:'type',label:'Type'},{key:'display_label',label:'Record'},{key:'deleted_at',label:'Deleted'},...(canRestore?[{key:'restore',label:'Restore',render:r=><Button variant="secondary" disabled={busyId!==null} onClick={()=>restore(r)}><Undo2 size={15}/>{busyId===r.id?'Working…':'Restore'}</Button>}]:[]),...(canDelete?[{key:'delete',label:'Delete forever',render:r=><Button variant="secondary" disabled={busyId!==null} onClick={()=>permanentlyDelete(r)}><Trash2 size={15}/>Delete forever</Button>}]:[])]} empty="Trash bin is empty."/>}</Panel></>
 }
 
 export function UsersPage(){
@@ -246,8 +319,8 @@ export function UsersPage(){
  {notice&&<p className="notice" role="status">{notice}</p>}
  {error&&<p className="notice" role="alert">{error}</p>}
  {loadError&&<p className="notice" role="alert">{loadError}</p>}
- {showForm&&<Panel title="Create user" subtitle="Choose this account's status, module access and password."><form className="form-grid" onSubmit={submit}><Field label="Full name"><input name="full_name" required maxLength="150" autoComplete="name"/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" pattern="[A-Za-z0-9._-]+" autoComplete="username"/></Field><PasswordField label="Temporary password" name="password"/><Field label="Role"><select name="role" defaultValue="STAFF"><option value="STAFF">User role</option><option value="ADMIN">Admin role</option></select></Field><Field label="Status"><select name="status" defaultValue="ACTIVE"><option value="ACTIVE">Active</option><option value="INACTIVE">In-active</option></select></Field><ModuleAccessField/><div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Creating…':'Create user'}</Button><Button variant="secondary" onClick={()=>setShowForm(false)}>Cancel</Button></div></form></Panel>}
- {editingUser&&<Panel title={`Edit ${editingUser.username}`} subtitle="Update the user's details, status, and module access. You can optionally reset their password here."><form className="form-grid" onSubmit={saveUser}><Field label="Full name"><input name="full_name" required maxLength="150" defaultValue={editingUser.full_name}/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" pattern="[A-Za-z0-9._-]+" defaultValue={editingUser.username}/></Field><Field label="Role"><select name="role" defaultValue={editingUser.role}><option value="STAFF">User role</option><option value="ADMIN">Admin role</option></select></Field><Field label="Status"><select name="status" defaultValue={editingUser.status}><option value="ACTIVE">Active</option><option value="INACTIVE">In-active</option></select></Field><ModuleAccessField key={editingUser.id} initialModules={editingUser.modules} initialPermissions={editingUser.permissions}/><label className="user-reset-toggle"><input type="checkbox" checked={resetPasswordInEdit} onChange={e=>setResetPasswordInEdit(v=>!v)}/> Reset password</label>{resetPasswordInEdit&&<><PasswordField label="New password" name="password"/><PasswordField label="Confirm new password" name="confirm_password"/></>}<div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Saving…':'Save changes'}</Button><Button variant="secondary" onClick={()=>{setEditingUser(null);setResetPasswordInEdit(false)}}>Cancel</Button></div></form></Panel>}
+ {showForm&&<Panel title="Create user" subtitle="Choose this account's status, module access and password."><form className="form-grid" onSubmit={submit}><Field label="Full name"><input name="full_name" required maxLength="150" autoComplete="name"/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" autoComplete="username"/></Field><PasswordField label="Temporary password" name="password"/><Field label="Role"><select name="role" defaultValue="STAFF"><option value="STAFF">User role</option><option value="ADMIN">Admin role</option></select></Field><Field label="Status"><select name="status" defaultValue="ACTIVE"><option value="ACTIVE">Active</option><option value="INACTIVE">In-active</option></select></Field><ModuleAccessField/><div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Creating…':'Create user'}</Button><Button variant="secondary" onClick={()=>setShowForm(false)}>Cancel</Button></div></form></Panel>}
+ {editingUser&&<Panel title={`Edit ${editingUser.username}`} subtitle="Update the user's details, status, and module access. You can optionally reset their password here."><form className="form-grid" onSubmit={saveUser}><Field label="Full name"><input name="full_name" required maxLength="150" defaultValue={editingUser.full_name}/></Field><Field label="Username"><input name="username" required minLength="3" maxLength="100" defaultValue={editingUser.username}/></Field><Field label="Role"><select name="role" defaultValue={editingUser.role}><option value="STAFF">User role</option><option value="ADMIN">Admin role</option></select></Field><Field label="Status"><select name="status" defaultValue={editingUser.status}><option value="ACTIVE">Active</option><option value="INACTIVE">In-active</option></select></Field><ModuleAccessField key={editingUser.id} initialModules={editingUser.modules} initialPermissions={editingUser.permissions}/><label className="user-reset-toggle"><input type="checkbox" checked={resetPasswordInEdit} onChange={e=>setResetPasswordInEdit(v=>!v)}/> Reset password</label>{resetPasswordInEdit&&<><PasswordField label="New password" name="password"/><PasswordField label="Confirm new password" name="confirm_password"/></>}<div className="form-actions"><Button type="submit" disabled={saving}>{saving?'Saving…':'Save changes'}</Button><Button variant="secondary" onClick={()=>{setEditingUser(null);setResetPasswordInEdit(false)}}>Cancel</Button></div></form></Panel>}
  <Panel title="Staff accounts" subtitle={loadError?'Account list unavailable':`${rows.length} users`}>
  {loading?<p className="empty">Loading users…</p>:loadError?<p className="empty">User accounts could not be fetched. Apply the migration shown above, then reload this page.</p>:<DataTable rows={rows} columns={[{key:'full_name',label:'Name'},{key:'username',label:'Username'},{key:'role',label:'Role',render:r=>r.role==='ADMIN'?'Admin role':'User role'},{key:'modules',label:'Modules',render:r=>r.role==='ADMIN'?'All modules':r.modules.map(moduleLabel).join(', ')||'None'},{key:'status',label:'Status',render:r=><Badge>{r.status}</Badge>},{key:'action',label:'Actions',render:r=><div className="user-actions"><Button variant="secondary" onClick={()=>{setEditingUser(r);setResetPasswordInEdit(false)}}>Edit</Button><Button variant="secondary" disabled={deletingUser!==null} onClick={()=>removeUser(r)}><Trash2 size={14}/>{deletingUser===r.id?'Deleting…':'Delete'}</Button></div>}]} empty="No user accounts found."/>}
  </Panel></>

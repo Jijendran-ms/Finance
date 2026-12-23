@@ -3,15 +3,18 @@ import {BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation} fr
 import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,Trash2,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
 import Header from './components/Header'
 import DashboardPage from './pages/DashboardPage'
+import LoanApprovalPage from './pages/LoanApprovalPage'
+import {ClipboardCheck as ApprovalIcon} from 'lucide-react'
+import LoanProductMasterPage from './pages/LoanProductMasterPage'
 import {CustomersPage,CustomerDetailsPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,TrashBinPage,UsersPage} from './pages/WorkspacePages'
 import './styles/dashboard.css'
 import LoginPage from './pages/LoginPage'
 import {currentUser,signOut} from './services/api'
 
 const items=[
-  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Collections','/collections',Banknote,'collections'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due payments','/dues',CalendarClock,'dues'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'reports'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
+  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Loan Approval','/loan-approvals',ApprovalIcon,'loanApproval'],['Loan Product Master','/loan-products',Landmark,'loanProducts'],['Collections','/collections',Banknote,'collections'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due payments','/dues',CalendarClock,'dues'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'reports'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
 ]
-function hasModule(user,moduleKey){return user?.role==='ADMIN'||user?.modules?.includes(moduleKey)}
+function hasModule(user,moduleKey){return moduleKey==='admin'?user?.role==='ADMIN':user?.role==='ADMIN'||user?.modules?.includes(moduleKey)}
 function ModuleAccess({user,moduleKey,children}){
  if(hasModule(user,moduleKey))return children
  const fallback=items.find(([,,,key])=>key!=='admin'&&hasModule(user,key))?.[1]||'/no-access'
@@ -57,6 +60,8 @@ function AuthenticatedRoutes(){
   <Route path="customers" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomersPage user={auth.user}/></ModuleAccess>}/>
   <Route path="customers/:id" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomerDetailsPage user={auth.user}/></ModuleAccess>}/>
   <Route path="loans" element={<ModuleAccess user={auth.user} moduleKey="loans"><LoansPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="loan-approvals" element={<ModuleAccess user={auth.user} moduleKey="loanApproval"><LoanApprovalPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="loan-products" element={<ModuleAccess user={auth.user} moduleKey="loanProducts"><LoanProductMasterPage user={auth.user}/></ModuleAccess>}/>
   <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage user={auth.user} gold/></ModuleAccess>}/>
   <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="dues"><LoansPage user={auth.user} dues/></ModuleAccess>}/>
   <Route path="collections" element={<ModuleAccess user={auth.user} moduleKey="collections"><CollectionsPage/></ModuleAccess>}/>

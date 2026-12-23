@@ -29,7 +29,7 @@ router.get("/", requirePermission("customers", "view"), async (req, res) => {
     try {
         const [rows] = await db.execute(`
             SELECT * FROM customers
-            ORDER BY id DESC
+            ORDER BY id ASC
         `);
 
         res.json(rows.map(customer => ({
@@ -66,22 +66,22 @@ router.get("/:id", requirePermission("customers", "view"), async (req, res) => {
         let loans = [];
 
         if (canViewLoans || canViewGoldLoans) {
-            let query = "SELECT id, product, principal_amount, notes, status, created_at FROM loans WHERE customer_id = ?";
+            let query = "SELECT id, product, principal_amount, notes, status, created_at, record_code, code_module, loan_product_id, loan_tenure, loan_tenure_unit, loan_terms, (SELECT decision FROM loan_approval_decisions WHERE loan_id = loans.id) AS approval_decision FROM loans WHERE customer_id = ?";
 
             if (!canViewGoldLoans) {
-                query += " AND product <> 'Gold Loan'";
+                query += " AND code_module = 'LOAN'";
             } else if (!canViewLoans) {
-                query += " AND product = 'Gold Loan'";
+                query += " AND code_module = 'GOLD'";
             }
 
-            query += " ORDER BY id DESC";
+            query += " ORDER BY id ASC";
 
             [loans] = await db.execute(query, [id]);
         }
         res.json({
             ...customers[0],
             customer_code: customerCode(id),
-            loans: loans.map(loan => ({ ...loan, loan_code: `SML${String(loan.id).padStart(6, "0")}` }))
+            loans: loans.map(loan => ({ ...loan, loan_code: loan.record_code || `SML${String(loan.id).padStart(6, "0")}` }))
         });
     } catch (error) {
         console.error("Customer detail fetch error:", error.code);
@@ -132,10 +132,26 @@ router.delete("/:id", requirePermission("customers", "delete"), async (req, res)
             return res.status(404).json({ message: "Customer not found." });
         }
         const [loans] = await connection.execute("SELECT * FROM loans WHERE customer_id = ? FOR UPDATE", [id]);
+        const [reviewedLoans] = await connection.execute(
+            "SELECT a.loan_id FROM loan_approval_decisions a INNER JOIN loans l ON l.id = a.loan_id WHERE l.customer_id = ? LIMIT 1 FOR UPDATE",
+            [id]
+        );
+        const [completedLoans] = await connection.execute("SELECT t.loan_id FROM loan_terms_completions t INNER JOIN loans l ON l.id=t.loan_id WHERE l.customer_id=? LIMIT 1 FOR UPDATE",[id]);
+        if (reviewedLoans.length || completedLoans.length) {
+            await connection.rollback();
+            return res.status(409).json({ message: "This customer has loans with protected approval or completed-terms history. Deactivate instead of deleting." });
+        }
         await connection.execute(
             "INSERT INTO trash_bin (entity_type, original_id, display_label, record_data, deleted_by) VALUES ('CUSTOMER', ?, ?, ?, ?)",
-            [id, `${customers[0].full_name} (${customerCode(id)})`, JSON.stringify({ customer: customers[0], loans }), req.user?.id || null]
+            [id, `${customers[0].full_name} (${customerCode(id)})`, JSON.stringify({ customer: customers[0], loans: [] }), req.user?.id || null]
         );
+        for (const loan of loans) {
+            const code = loan.record_code || `${loan.product === "Gold Loan" ? "SGL" : "SML"}${String(loan.id).padStart(6, "0")}`;
+            await connection.execute(
+                "INSERT INTO trash_bin (entity_type, original_id, display_label, record_data, deleted_by) VALUES ('LOAN', ?, ?, ?, ?)",
+                [loan.id, `${loan.code_module === 'GOLD' ? 'Gold loan' : 'Loan'} ${code}`, JSON.stringify({ ...loan, customer_id: id }), req.user?.id || null]
+            );
+        }
         await connection.execute("DELETE FROM loans WHERE customer_id = ?", [id]);
         await connection.execute("DELETE FROM customers WHERE id = ?", [id]);
         await connection.commit();
@@ -199,8 +215,25 @@ router.post("/", requirePermission("customers", "edit"), async (req, res) => {
             });
         }
 
-        const [result] = await db.execute(`
+        const connection = await db.getConnection();
+        let result;
+        let lockHeld = false;
+        let transactionStarted = false;
+        try {
+        const [lockRows] = await connection.execute("SELECT GET_LOCK('finance_customer_id_create', 10) AS acquired");
+        lockHeld = Number(lockRows[0]?.acquired) === 1;
+        if (!lockHeld) throw new Error("Could not reserve a customer ID. Please try again.");
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [usedRows] = await connection.execute("SELECT id FROM customers");
+        const [trashedRows] = await connection.execute("SELECT original_id FROM trash_bin WHERE entity_type = 'CUSTOMER'");
+        const usedIds = new Set(usedRows.map(row => Number(row.id)));
+        for (const row of trashedRows) usedIds.add(Number(row.original_id));
+        let nextId = 1;
+        while (usedIds.has(nextId)) nextId++;
+        [result] = await connection.execute(`
             INSERT INTO customers (
+                id,
                 full_name,
                 mobile_number,
                 email,
@@ -212,8 +245,9 @@ router.post("/", requirePermission("customers", "edit"), async (req, res) => {
                 onboarding_date,
                 status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
+            nextId,
             full_name.trim(),
             mobile_number.trim(),
             email || null,
@@ -225,6 +259,15 @@ router.post("/", requirePermission("customers", "edit"), async (req, res) => {
             onboarding_date,
             status
         ]);
+        await connection.commit();
+        transactionStarted = false;
+        } catch (error) {
+            if (transactionStarted) await connection.rollback();
+            throw error;
+        } finally {
+            if (lockHeld) await connection.execute("SELECT RELEASE_LOCK('finance_customer_id_create')");
+            connection.release();
+        }
 
         res.status(201).json({
             message: "Customer created successfully",

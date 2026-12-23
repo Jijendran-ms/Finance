@@ -58,6 +58,10 @@ export async function permanentlyDeleteTrashItem(id){
   const {data}=await api.delete(`/trash/${id}`)
   return data
 }
+export async function emptyTrash(){
+  const {data}=await api.delete('/trash/empty/all')
+  return data
+}
 export async function createLoan(loan){
   const {data}=await api.post('/loans',loan)
   return data
@@ -66,8 +70,28 @@ export async function createGoldLoan(loan){
   const {data}=await api.post('/loans/gold',loan)
   return data
 }
+export async function getLoanTermCompletionOptions(id){
+  const {data}=await api.get('/loan-approvals/'+encodeURIComponent(id)+'/completion-options')
+  return data
+}
+export async function completeLoanTerms(id,body){
+  const {data}=await api.post('/loan-approvals/'+encodeURIComponent(id)+'/complete-terms',body)
+  return data
+}
+export async function getLoanApprovals(signal){
+  const {data}=await api.get('/loan-approvals',{signal})
+  return data
+}
+export async function decideLoanApproval(id,decision){
+  const {data}=await api.post('/loan-approvals/'+encodeURIComponent(id)+'/decision',decision)
+  return data
+}
 export async function getLoans(signal,gold=false){
   const {data}=await api.get(gold?'/loans/gold':'/loans',{signal})
+  return data
+}
+export async function getAvailableLoanProducts(signal,gold=false){
+  const {data}=await api.get(gold?'/loans/gold/available-products':'/loans/available-products',{signal})
   return data
 }
 export async function getCustomersForLoans(signal){
@@ -76,6 +100,10 @@ export async function getCustomersForLoans(signal){
 }
 export async function deleteLoan(id,gold=false){
   const {data}=await api.delete(gold?`/loans/gold/${id}`:`/loans/${id}`)
+  return data
+}
+export async function editLoan(id,loan){
+  const {data}=await api.put(`/loans/${id}`,loan)
   return data
 }
 export async function signOut(){
@@ -96,4 +124,19 @@ export async function editUser(id,user){
 export async function deleteUser(id){
   const {data}=await api.delete(`/users/${id}`)
   return data
+}
+
+export async function getLoanProducts(signal){
+  const {data}=await api.get('/loan-products',{signal});
+  return data;
+}
+
+export async function createLoanProduct(product){
+  const {data}=await api.post('/loan-products',product);
+  return data;
+}
+
+export async function updateLoanProduct(id,product){
+  const {data}=await api.put(`/loan-products/${id}`,product);
+  return data;
 }

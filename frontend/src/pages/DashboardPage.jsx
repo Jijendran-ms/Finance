@@ -9,18 +9,18 @@ import {products,money} from '../data/demo'
 const productIcons=[CalendarDays,CalendarRange,CalendarClock,Gem,CarFront,House,UserRound]
 const tones=['green','blue','purple','gold','blue','green','purple']
 const moduleLinks=[
- ['Customers','/customers','customers'],['Loan accounts','/loans','loans'],
+ ['Customers','/customers','customers'],['Loan accounts','/loans','loans'],['Loan Approval','/loan-approvals','loanApproval'],
  ['Collections','/collections','collections'],['Gold loans','/gold-loans','goldLoans'],
  ['Due payments','/dues','dues'],['Transactions','/transactions','transactions'],
  ['Expenses','/expenses','expenses'],['Reports','/reports','reports']
 ]
 
 export default function DashboardPage({user}){
- const [summary,setSummary]=useState({customers:0,loans:0,principal:0,activeLoans:0,pendingLoans:0,products:[]})
+ const [summary,setSummary]=useState({customers:0,loans:0,principal:0,activeLoans:0,pendingLoans:0,approvedPendingLoans:0,rejectedLoans:0,products:[]})
  const [loading,setLoading]=useState(true)
  const [error,setError]=useState('')
  const navigate=useNavigate()
- const canOpen=moduleKey=>user?.role==='ADMIN'||user?.modules?.includes(moduleKey)
+ const canOpen=moduleKey=>moduleKey==='admin'?user?.role==='ADMIN':user?.role==='ADMIN'||user?.modules?.includes(moduleKey)
 
  useEffect(()=>{
   const controller=new AbortController()
@@ -42,9 +42,11 @@ export default function DashboardPage({user}){
   <div className="section-title"><h2>Financial overview</h2><span>{loading?'Loading summary…':`${summary.customers} customers · ${summary.loans} loans`}</span></div>
   <div className="metric-grid">
    <SummaryCard title="Customers" amount={loading?'—':summary.customers.toLocaleString('en-IN')} detail="Saved customer records" icon={Users} tone="blue" onClick={canOpen('customers')?()=>navigate('/customers'):undefined}/>
-   <SummaryCard title="Loan principal" amount={loading?'—':money(summary.principal)} detail={`${summary.loans} saved loan accounts`} icon={Wallet} tone="green" onClick={canOpen('loans')?()=>navigate('/loans'):undefined}/>
+   <SummaryCard title="Recorded principal" amount={loading?'—':money(summary.principal)} detail="All recorded amounts, not disbursed balance" icon={Wallet} tone="green" onClick={canOpen('loans')?()=>navigate('/loans'):undefined}/>
    <SummaryCard title="Active loans" amount={loading?'—':summary.activeLoans.toLocaleString('en-IN')} detail="Loans with Active status" icon={Clock} tone="gold" onClick={canOpen('loans')?()=>navigate('/loans?status=Active'):undefined}/>
-   <SummaryCard title="Pending loans" amount={loading?'—':summary.pendingLoans.toLocaleString('en-IN')} detail="Loans awaiting approval" icon={ClipboardList} tone="purple" onClick={canOpen('loans')?()=>navigate('/loans?status=Pending'):undefined}/>
+   <SummaryCard title="Pending review" amount={loading?'—':summary.pendingLoans.toLocaleString('en-IN')} detail="Awaiting review or approval" icon={ClipboardList} tone="purple" onClick={canOpen('loanApproval')?()=>navigate('/loan-approvals'):canOpen('loans')?()=>navigate('/loans?status=Pending'):undefined}/>
+   <SummaryCard title="Approved loans" amount={loading?'—':summary.approvedPendingLoans==null?'—':Number(summary.approvedPendingLoans).toLocaleString('en-IN')} detail="Approved, awaiting disbursement" icon={ClipboardList} tone="green" onClick={canOpen('loanApproval')?()=>navigate('/loan-approvals'):undefined}/>
+   <SummaryCard title="Rejected loans" amount={loading?'—':summary.rejectedLoans==null?'—':Number(summary.rejectedLoans).toLocaleString('en-IN')} detail="Final rejection recorded" icon={ClipboardList} tone="red" onClick={canOpen('loanApproval')?()=>navigate('/loan-approvals'):undefined}/>
   </div>
   <div className="section-title"><h2>Loan portfolio</h2><span>Saved principal by product</span></div>
   <div className="metric-grid product-grid">{productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index]||CircleDollarSign;return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]||'blue'} onClick={canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined}/>})}</div>

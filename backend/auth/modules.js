@@ -2,6 +2,8 @@ const modules = [
     "dashboard",
     "customers",
     "loans",
+    "loanApproval",
+    "loanProducts",
     "collections",
     "goldLoans",
     "dues",

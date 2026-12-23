@@ -1,0 +1,109 @@
+cd ~/Documents/Finance/backend
+
+node <<'EOF'
+const fs = require("fs");
+const db = require("./config/db");
+
+const migration = "014_create_loan_approval_decisions.sql";
+const file = "migrations/" + migration;
+
+async function fixMigration() {
+    try {
+        const [[database]] = await db.execute(
+            "SELECT DATABASE() AS db_name"
+        );
+
+        if (database.db_name !== "sm_finance") {
+            throw new Error("Unexpected database. Stopping.");
+        }
+
+        const [applied] = await db.execute(
+            "SELECT migration_id FROM schema_migrations WHERE migration_id = ?",
+            [migration]
+        );
+
+        if (applied.length) {
+            throw new Error("Migration is already applied. No changes made.");
+        }
+
+        const [tables] = await db.execute(`
+            SELECT TABLE_NAME
+            FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'loan_approval_decisions'
+        `);
+
+        if (tables.length) {
+            throw new Error("Approval table already exists. Manual verification required.");
+        }
+
+        const [columns] = await db.execute(`
+            SELECT
+                TABLE_NAME AS table_name,
+                COLUMN_NAME AS column_name,
+                COLUMN_TYPE AS column_type
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME IN ('users', 'loans')
+              AND COLUMN_NAME = 'id'
+        `);
+
+        console.table(columns);
+
+        const userType = columns.find(
+            row => row.table_name === "users"
+        )?.column_type;
+
+        const loanType = columns.find(
+            row => row.table_name === "loans"
+        )?.column_type;
+
+        const integerType = /^(tinyint|smallint|mediumint|int|bigint)(\(\d+\))?( unsigned)?$/i;
+
+        if (
+            !integerType.test(userType || "") ||
+            !integerType.test(loanType || "")
+        ) {
+            throw new Error("Unexpected column types. No changes made.");
+        }
+
+        let sql = fs.readFileSync(file, "utf8");
+
+        if (
+            !sql.includes("decided_by BIGINT UNSIGNED NOT NULL,") ||
+            !sql.includes("loan_id INT UNSIGNED NOT NULL,")
+        ) {
+            throw new Error("Unexpected migration contents. No changes made.");
+        }
+
+        sql = sql.replace(
+            "decided_by BIGINT UNSIGNED NOT NULL,",
+            "decided_by " + userType.toUpperCase() + " NOT NULL,"
+        );
+
+        sql = sql.replace(
+            "loan_id INT UNSIGNED NOT NULL,",
+            "loan_id " + loanType.toUpperCase() + " NOT NULL,"
+        );
+
+        fs.copyFileSync(
+            file,
+            file + "." + Date.now() + ".bak"
+        );
+
+        fs.writeFileSync(file, sql);
+
+        console.log("SUCCESS: Migration column types corrected.");
+        console.log("decided_by:", userType);
+        console.log("loan_id:", loanType);
+
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    } finally {
+        await db.end();
+    }
+}
+
+fixMigration();
+EOF
