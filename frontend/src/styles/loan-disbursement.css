@@ -1,0 +1,36 @@
+.disbursement-overview{margin-bottom:0}
+.disbursement-overview .metric-card.blue .metric-icon{background:#e8eff9;color:#245b9b}
+.disbursement-anchor{scroll-margin-top:90px}
+.disbursement-review{display:grid;gap:18px;padding:20px}
+.disbursement-status{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.disbursement-status>span:last-child{font-size:12px;color:var(--muted)}
+.disbursement-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;border:1px solid var(--border);background:var(--border);border-radius:9px;overflow:hidden}
+.disbursement-detail-grid>div{padding:14px;background:white;min-width:0;display:grid;gap:6px;align-content:start}
+.disbursement-detail-grid span,.disbursement-remarks>span,.disbursement-amounts span{font-size:12px;font-weight:600;color:var(--muted)}
+.disbursement-detail-grid strong{font-size:13px;overflow-wrap:anywhere}
+.disbursement-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.disbursement-amounts>div{display:grid;gap:8px;padding:16px;border:1px solid var(--border);background:#f8fafc;border-radius:9px;min-width:0}
+.disbursement-amounts strong{font-size:clamp(19px,2vw,25px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.disbursement-amounts .disbursement-net{background:#e9f6ed;border-color:#c9e6d2;color:#20754a}
+.disbursement-net span{color:#20754a}
+.disbursement-form,.disbursement-history{display:grid;gap:16px;padding-top:18px;border-top:1px solid var(--border)}
+.disbursement-form-head h3,.disbursement-history h3{font-size:15px;margin:0}
+.disbursement-history h3{display:flex;align-items:center;gap:8px}
+.disbursement-form-head p,.disbursement-table-note{font-size:12px;line-height:1.6;color:var(--muted);margin-top:6px}
+.disbursement-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.disbursement-form-grid .field{min-width:0}
+.disbursement-form-grid input,.disbursement-form-grid select,.disbursement-form-grid textarea{width:100%}
+.disbursement-confirm{display:flex;align-items:flex-start;gap:10px;border:1px solid #e9d49c;background:#fffaf0;padding:14px;border-radius:8px;font-size:13px;line-height:1.6}
+.disbursement-confirm input{margin:4px 0 0;flex:0 0 auto;accent-color:#a67a27;width:16px;height:16px}
+.disbursement-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.disbursement-remarks{padding:12px 14px;display:grid;gap:7px;border-radius:8px;background:#f7f9fc}
+.disbursement-remarks p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.disbursement-alert,.disbursement-success{display:flex;gap:10px;align-items:flex-start;line-height:1.5;padding:12px 16px;border-radius:8px;font-size:13px}
+.disbursement-alert{background:#fff1d5;color:#77500e;border:1px solid #eed8a4}
+.disbursement-success{background:#e9f6ed;color:#20754a;border:1px solid #c9e6d2}
+.disbursement-alert svg,.disbursement-success svg{flex-shrink:0}
+.disbursement-customer,.disbursement-cell{display:grid;gap:4px;justify-items:center}
+.disbursement-cell small,.disbursement-customer small{color:var(--muted);font-size:11px;max-width:190px;white-space:normal;overflow-wrap:anywhere}
+.disbursement-table-note{padding:2px 20px 15px}
+@media(max-width:1000px){.disbursement-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.disbursement-review{padding:14px}.disbursement-form-grid,.disbursement-amounts{grid-template-columns:1fr}.disbursement-detail-grid>div{padding:10px}.disbursement-actions>.button{flex:1}}

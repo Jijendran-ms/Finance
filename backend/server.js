@@ -22,6 +22,10 @@ app.use("/api/trash", trashRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/loan-approvals", require("./routers/loanApprovalRoutes"));
+app.use("/api/loan-disbursements", require("./routers/loanDisbursementRoutes"));
+app.use("/api/loan-repayment-schedules", require("./routers/loanRepaymentRoutes"));
+app.use("/api/loan-collections", require("./routers/loanCollectionRoutes"));
+app.use("/api/due-payments", require("./routers/duePaymentRoutes"));
 app.get("/api/db-health", async (req, res) => {
     try {
         await db.query("SELECT 1");

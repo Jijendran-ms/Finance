@@ -78,6 +78,50 @@ export async function completeLoanTerms(id,body){
   const {data}=await api.post('/loan-approvals/'+encodeURIComponent(id)+'/complete-terms',body)
   return data
 }
+export async function getLoanDisbursements(signal){
+  const {data}=await api.get('/loan-disbursements',{signal})
+  return data
+}
+export async function recordLoanDisbursement(id,body){
+  const {data}=await api.post('/loan-disbursements/'+encodeURIComponent(id)+'/disburse',body)
+  return data
+}
+
+export async function getLoanRepaymentSchedules(limit=50,offset=0,signal){
+  const {data}=await api.get('/loan-repayment-schedules',{params:{limit,offset},signal})
+  return data
+}
+export async function previewLoanRepaymentSchedule(id,policy,signal){
+  const {data}=await api.get('/loan-repayment-schedules/'+encodeURIComponent(id)+'/preview',{params:policy?{reducing_policy:policy}:undefined,signal})
+  return data
+}
+export async function getSavedLoanRepaymentSchedule(id,signal){
+  const {data}=await api.get('/loan-repayment-schedules/'+encodeURIComponent(id),{signal})
+  return data
+}
+export async function generateLoanRepaymentSchedule(id,scheduleHash){
+  const {data}=await api.post('/loan-repayment-schedules/'+encodeURIComponent(id)+'/generate',{schedule_hash:scheduleHash,confirmed_schedule:true})
+  return data
+}
+export async function getLoanCollections(limit=25,offset=0,signal){
+  const {data}=await api.get('/loan-collections',{params:{limit,offset},signal})
+  return data
+}
+export async function getLoanCollectionDetail(id,signal){
+  const {data}=await api.get('/loan-collections/'+encodeURIComponent(id),{signal})
+  return data
+}
+export async function getLoanCollectionReceipts(id,limit=25,offset=0,signal){
+  const {data}=await api.get('/loan-collections/'+encodeURIComponent(id)+'/receipts',{params:{limit,offset},signal})
+  return data
+}
+export async function recordLoanCollection(id,payload){
+  const {data}=await api.post('/loan-collections/'+encodeURIComponent(id)+'/record',payload)
+  return data
+}
+
+
+
 export async function getLoanApprovals(signal){
   const {data}=await api.get('/loan-approvals',{signal})
   return data
@@ -139,4 +183,14 @@ export async function createLoanProduct(product){
 export async function updateLoanProduct(id,product){
   const {data}=await api.put(`/loan-products/${id}`,product);
   return data;
+}
+
+
+// Phase 8: Due Payments & Overdue Tracking
+export async function getDuePayments(params = {}, signal) {
+    const { data } = await api.get('/due-payments', {
+        params,
+        signal
+    });
+    return data;
 }
