@@ -70,8 +70,8 @@ function AuthenticatedRoutes(){
   <Route path="customers/:id" element={<ModuleAccess user={auth.user} moduleKey="customers"><CustomerDetailsPage user={auth.user}/></ModuleAccess>}/>
   <Route path="loans" element={<ModuleAccess user={auth.user} moduleKey="loans"><LoansPage user={auth.user}/></ModuleAccess>}/>
   <Route path="loan-approvals" element={<ModuleAccess user={auth.user} moduleKey="loanApproval"><LoanApprovalPage user={auth.user}/></ModuleAccess>}/>
-  <Route path="loan-disbursements" element={<ModuleAccess user={auth.user} moduleKey="loanDisbursements"><LoanDisbursementPage/></ModuleAccess>}/>
-  <Route path="repayment-schedules" element={<ModuleAccess user={auth.user} moduleKey="repaymentSchedules"><RepaymentSchedulePage/></ModuleAccess>}/>
+  <Route path="loan-disbursements" element={<ModuleAccess user={auth.user} moduleKey="loanDisbursements"><LoanDisbursementPage user={auth.user}/></ModuleAccess>}/>
+  <Route path="repayment-schedules" element={<ModuleAccess user={auth.user} moduleKey="repaymentSchedules"><RepaymentSchedulePage user={auth.user}/></ModuleAccess>}/>
   <Route path="loan-products" element={<ModuleAccess user={auth.user} moduleKey="loanProducts"><LoanProductMasterPage user={auth.user}/></ModuleAccess>}/>
   <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage user={auth.user} gold/></ModuleAccess>}/>
   <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="admin"><DuePaymentsPage/></ModuleAccess>}/>

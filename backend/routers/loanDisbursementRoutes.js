@@ -3,14 +3,13 @@ const express = require("express");
 const { createHash } = require("node:crypto");
 const db = require("../config/db");
 const { requireAuth } = require("../auth/session");
+const { requirePermission } = require("../auth/modules");
 const { checkTerms, cents, positiveInteger } = require("../services/loanTerms");
 
 const router = express.Router();
 const modes = new Set(["CASH", "BANK_TRANSFER", "UPI", "CHEQUE"]);
 
 router.use(requireAuth, (req, res, next) => {
-    if (req.user?.role !== "ADMIN")
-        return res.status(403).json({ message: "Administrator access required." });
     res.set("Cache-Control", "no-store");
     next();
 });
@@ -101,7 +100,7 @@ function present(row) {
     };
 }
 
-router.get("/", async (_req, res) => {
+router.get("/", requirePermission("loanDisbursements", "view"), async (_req, res) => {
     try {
         const [rows] = await db.execute(listSql);
         return res.json(rows.map(present));
@@ -111,7 +110,7 @@ router.get("/", async (_req, res) => {
     }
 });
 
-router.post("/:id/disburse", async (req, res) => {
+router.post("/:id/disburse", requirePermission("loanDisbursements", "edit"), async (req, res) => {
     const body = req.body || {};
     const { disbursement_date, payment_mode, transaction_reference, remarks,
         confirmed_external_payment, quote_version } = body;

@@ -4,6 +4,7 @@ const express = require("express");
 const { checkTerms, positiveInteger, parseTerms } = require("../services/loanTerms");
 const { calculateRepaymentSchedule, RepaymentReviewError, POLICIES } =
     require("../services/repaymentSchedule");
+const { requirePermission } = require("../auth/modules");
 
 class ApiError extends Error {
     constructor(status, code, message) {
@@ -178,14 +179,12 @@ function createRouter(db, requireAuth) {
     const router = express.Router();
     router.use(requireAuth, (req, res, next) => {
         res.set("Cache-Control", "no-store");
-        if (req.user?.role !== "ADMIN")
-            return res.status(403).json({ code: "ADMIN_REQUIRED", message: "Administrator access required." });
         next();
     });
 
     // All recorded disbursements, including previously generated schedules for
     // closed loans. No loan-product master values are consulted.
-    router.get("/", async (req, res) => {
+    router.get("/", requirePermission("repaymentSchedules", "view"), async (req, res) => {
         try {
             const [limit, offset] = pagination(req.query);
             const [countRows] = await db.execute("SELECT COUNT(*) AS total " + loanJoins);
@@ -200,7 +199,7 @@ function createRouter(db, requireAuth) {
 
     // Read-only calculation. A fresh hash must be submitted with confirmation
     // to generate. Reducing-balance calculations are preview-only.
-    router.get("/:id/preview", async (req, res) => {
+    router.get("/:id/preview", requirePermission("repaymentSchedules", "view"), async (req, res) => {
         try {
             const id = idParam(req);
             const policy = requestedPolicy(req.query.reducing_policy);
@@ -218,7 +217,7 @@ function createRouter(db, requireAuth) {
         } catch (error) { return sendError(res, error, "preview"); }
     });
 
-    router.get("/:id", async (req, res) => {
+    router.get("/:id", requirePermission("repaymentSchedules", "view"), async (req, res) => {
         try {
             const id = idParam(req);
             const [rows] = await db.execute(
@@ -238,7 +237,7 @@ function createRouter(db, requireAuth) {
         } catch (error) { return sendError(res, error, "read"); }
     });
 
-    router.post("/:id/generate", async (req, res) => {
+    router.post("/:id/generate", requirePermission("repaymentSchedules", "edit"), async (req, res) => {
         let connection, transaction = false, discard = false;
         try {
             const id = idParam(req);

@@ -60,7 +60,7 @@ function DetailGrid({entries}){
   {entries.map(([key,value])=><div key={key}><span>{key}</span><strong>{value??'—'}</strong></div>)}
  </div>
 }
-function PaymentDetails({loan,disabled,saving,onClose,onRecord}){
+function PaymentDetails({loan,disabled,saving,canEdit,onClose,onRecord}){
  const [date,setDate]=useState('')
  const [mode,setMode]=useState('')
  const [reference,setReference]=useState('')
@@ -109,7 +109,7 @@ function PaymentDetails({loan,disabled,saving,onClose,onRecord}){
      ['Recorded at',dateTime(loan.recorded_at)],['Record ID',loan.disbursement_id]
     ]}/>
     <div className="disbursement-remarks"><span>Remarks</span><p>{loan.disbursement_remarks||'No remarks recorded.'}</p></div>
-   </div>:!ready?<p className="disbursement-alert" role="status"><AlertCircle size={18}/> {loan.review_reason||'The saved loan or payment eligibility requires separate review. Refresh after resolving the issue.'}</p>:
+   </div>:!ready?<p className="disbursement-alert" role="status"><AlertCircle size={18}/> {loan.review_reason||'The saved loan or payment eligibility requires separate review. Refresh after resolving the issue.'}</p>:!canEdit?<p className="disbursement-table-note">You have view access. Edit access is required to record a disbursement.</p>:
     <form className="disbursement-form" onSubmit={submit}>
      <div className="disbursement-form-head">
       <h3>Payment details</h3>
@@ -128,7 +128,8 @@ function PaymentDetails({loan,disabled,saving,onClose,onRecord}){
  </Panel>
 }
 
-export default function LoanDisbursementPage(){
+export default function LoanDisbursementPage({user}){
+ const canEdit=user?.role==='ADMIN'||user?.permissions?.loanDisbursements?.includes('edit')
  const [loans,setLoans]=useState([])
  const [loading,setLoading]=useState(true)
  const [loadError,setLoadError]=useState('')
@@ -221,7 +222,7 @@ export default function LoanDisbursementPage(){
   {loadError&&<p role="alert" className="disbursement-alert"><AlertCircle size={18}/> {loadError}</p>}
   {actionError&&<p role="alert" className="disbursement-alert"><AlertCircle size={18}/> {actionError}</p>}
   {notice&&<p role="status" className="disbursement-success"><CheckCircle2 size={18}/> {notice}</p>}
-  {selected&&!loadError&&<div ref={reviewRef} className="disbursement-anchor"><PaymentDetails key={selected.id+':'+selected.disbursement_status+':'+selected.quote_version} loan={selected} disabled={disabled} saving={saving} onClose={()=>setSelectedId(null)} onRecord={record}/></div>}
+  {selected&&!loadError&&<div ref={reviewRef} className="disbursement-anchor"><PaymentDetails key={selected.id+':'+selected.disbursement_status+':'+selected.quote_version} loan={selected} disabled={disabled} saving={saving} canEdit={canEdit} onClose={()=>setSelectedId(null)} onRecord={record}/></div>}
   <Panel title="Approved loan applications" subtitle={loading?'Loading loan applications…':loadError?'Unable to load applications':filtered.length+' matching applications'}>
    <div className="filters">
     <SearchBar value={query} onChange={setQuery} placeholder="Search loan, customer, product or reference"/>
