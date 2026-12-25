@@ -1,10 +1,12 @@
+import DashboardFinance from '../components/DashboardFinance'
 import {useEffect,useState} from 'react'
 import {Link,useNavigate} from 'react-router-dom'
 import {Users,Wallet,Clock,ClipboardList,CalendarDays,CalendarRange,CalendarClock,Gem,ArrowRight,CarFront,House,UserRound,CircleDollarSign} from 'lucide-react'
 import SummaryCard from '../components/SummaryCard'
 import {PageHeading,Panel} from '../components/ui'
 import {getDashboard} from '../services/api'
-import {products,money} from '../data/demo'
+
+const money=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(value||0))
 
 const productIcons=[CalendarDays,CalendarRange,CalendarClock,Gem,CarFront,House,UserRound]
 const tones=['green','blue','purple','gold','blue','green','purple']
@@ -12,7 +14,7 @@ const moduleLinks=[
  ['Customers','/customers','customers'],['Loan accounts','/loans','loans'],['Loan Approval','/loan-approvals','loanApproval'],
  ['Collections','/collections','collections'],['Gold loans','/gold-loans','goldLoans'],
  ['Due payments','/dues','dues'],['Transactions','/transactions','transactions'],
- ['Expenses','/expenses','expenses'],['Reports','/reports','reports']
+ ['Expenses','/expenses','expenses'],['Reports','/reports','admin']
 ]
 
 export default function DashboardPage({user}){
@@ -30,10 +32,12 @@ export default function DashboardPage({user}){
   return ()=>controller.abort()
  },[])
 
- const productTotals=products.map((product,index)=>{
-  const row=summary?.products.find(item=>item.product===product)
-  return {product,index,amount:row?.principal||0,count:row?.loanCount||0}
- })
+ const productTotals=(summary?.products||[]).map((row,index)=>({
+  product:row.product,
+  index,
+  amount:Number(row.principal||0),
+  count:Number(row.loanCount||0)
+ }))
  const largestProductTotal=Math.max(0,...productTotals.map(item=>item.amount))
 
  return <>
@@ -49,9 +53,10 @@ export default function DashboardPage({user}){
    <SummaryCard title="Rejected loans" amount={loading?'—':summary.rejectedLoans==null?'—':Number(summary.rejectedLoans).toLocaleString('en-IN')} detail="Final rejection recorded" icon={ClipboardList} tone="red" onClick={canOpen('loanApproval')?()=>navigate('/loan-approvals'):undefined}/>
   </div>
   <div className="section-title"><h2>Loan portfolio</h2><span>Saved principal by product</span></div>
-  <div className="metric-grid product-grid">{productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index]||CircleDollarSign;return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]||'blue'} onClick={canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined}/>})}</div>
-  <div className="dashboard-lower">
-   <Panel title="Principal by loan type" subtitle="Calculated from saved loan records"><div className="bars">{productTotals.map(({product,index,amount})=><div key={product}><div className="bar-label"><span>{product}</span><strong>{loading?'—':money(amount)}</strong></div><div className="bar-track"><div className={'bar-fill '+tones[index]} style={{width:largestProductTotal?100*amount/largestProductTotal+'%':'0%'}}/></div></div>)}</div></Panel>
+  <div className="metric-grid product-grid">{productTotals.length?productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index]||CircleDollarSign;return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]||'blue'} onClick={canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined}/>}) : <p className="empty">No loan records found.</p>}</div>
+  {user?.role === "ADMIN" && <DashboardFinance/>}
+   <div className="dashboard-lower">
+   <Panel title="Principal by loan type" subtitle="Calculated from saved loan records"><div className="bars">{productTotals.length?productTotals.map(({product,index,amount})=><div key={product}><div className="bar-label"><span>{product}</span><strong>{loading?'—':money(amount)}</strong></div><div className="bar-track"><div className={'bar-fill '+(tones[index]||'blue')} style={{width:largestProductTotal?100*amount/largestProductTotal+'%':'0%'}}/></div></div>):<p className="empty">No loan records found.</p>}</div></Panel>
    <Panel title="Available modules" subtitle="Open a module assigned to your account"><div className="module-access-links">{moduleLinks.filter(([, ,key])=>canOpen(key)).map(([label,path])=><Link key={path} className="text-link" to={path}>{label}<ArrowRight size={14}/></Link>)}</div></Panel>
   </div>
  </>

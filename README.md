@@ -41,7 +41,7 @@ The frontend defaults to same-origin /api. The Vite development proxy routes it 
 - Staff username: Jijendran. The configured password is represented by a salt and scrypt hash in backend/auth/local-account.json, not shipped as plaintext.
 - Sign-in, sign-out, browser refresh session restoration, protected dashboard navigation and incorrect-password feedback.
 - Random server-side session tokens, HttpOnly and SameSite=Strict cookies, eight-hour expiry and five attempts per 15 minutes. Because the development proxy connects via loopback, the attempt limit may be shared between LAN clients.
-- Sessions and rate limits are in memory and reset when the backend restarts. This is a single-account demo. Bundled fictional data is visible in downloaded frontend code; never embed live records there.
+- Sessions and rate limits are in memory and reset when the backend restarts. This is a single-account development environment. Keep real financial records out of demo deployments.
 - HTTP LAN traffic is unencrypted. Do not use real financial data or reuse this demo password elsewhere. Before production, change this password, use HTTPS (enable FINANCE_HTTPS=true for Secure cookies), implement database-backed accounts and authorization for all financial APIs and use a persistent session store.
 
 ## Implemented
@@ -56,7 +56,7 @@ The frontend defaults to same-origin /api. The Vite development proxy routes it 
 - Reusable summary cards, search input, panel, button, badge, form field and table
 - Axios API service and existing backend health endpoint check
 - Expenses and reports route placeholders; transactions show demo payment history only
-- Environment example, dependency lockfiles and demo data automated tests
+- Environment example and dependency lockfiles
 
 ## Verification
 

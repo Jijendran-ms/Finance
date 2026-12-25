@@ -26,6 +26,9 @@ app.use("/api/loan-disbursements", require("./routers/loanDisbursementRoutes"));
 app.use("/api/loan-repayment-schedules", require("./routers/loanRepaymentRoutes"));
 app.use("/api/loan-collections", require("./routers/loanCollectionRoutes"));
 app.use("/api/due-payments", require("./routers/duePaymentRoutes"));
+app.use("/api/transactions", require("./routers/transactionRoutes"));
+app.use("/api/expenses", require("./routers/expenseRoutes"));
+app.use("/api/reports", require("./routers/reportRoutes"));
 app.get("/api/db-health", async (req, res) => {
     try {
         await db.query("SELECT 1");

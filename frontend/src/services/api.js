@@ -194,3 +194,70 @@ export async function getDuePayments(params = {}, signal) {
     });
     return data;
 }
+
+// Phase 9 - Transactions
+
+export async function getTransactions(
+  filters = {},
+  signal
+) {
+  const { data } = await api.get('/transactions', {
+    params: filters,
+    signal
+  })
+
+  return data
+}
+
+export async function getExpenses(filters = {}, signal) {
+  const { data } = await api.get('/expenses', {
+    params: filters,
+    signal
+  })
+  return data
+}
+
+
+export async function getExpenseCategories(signal) {
+  const { data } = await api.get('/expenses/categories', {
+    signal
+  })
+  return data
+}
+
+
+export async function createExpense(payload) {
+  const { data } = await api.post('/expenses', payload)
+  return data
+}
+
+
+export async function cancelExpense(id, reason) {
+  const payload = typeof reason === 'string'
+    ? { reason }
+    : reason
+
+  const { data } = await api.post(
+    '/expenses/' + encodeURIComponent(id) + '/cancel',
+    payload
+  )
+  return data
+}
+
+// Phase 11 - Reports & Financial Analytics
+export async function getReports(filters = {}, signal) {
+  const { data } = await api.get('/reports', {
+    params: filters,
+    signal
+  })
+  return data
+}
+
+// Loan Portfolio Analytics
+export async function getPortfolioAnalytics(signal) {
+  const { data } = await api.get('/reports/portfolio', {
+    signal
+  })
+
+  return data
+}

@@ -1,3 +1,6 @@
+import ReportsPage from './pages/ReportsPage'
+import ExpensesPage from './pages/ExpensesPage'
+import TransactionsPage from './pages/TransactionsPage'
 import {useState,useEffect,useCallback} from 'react'
 import {BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation} from 'react-router-dom'
 import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,Trash2,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
@@ -15,13 +18,13 @@ import {HandCoins as DisbursementIcon} from 'lucide-react'
 
 import {ClipboardCheck as ApprovalIcon} from 'lucide-react'
 import LoanProductMasterPage from './pages/LoanProductMasterPage'
-import {CustomersPage,CustomerDetailsPage,LoansPage,CollectionsPage,ModulePage,SettingsPage,TrashBinPage,UsersPage} from './pages/WorkspacePages'
+import {CustomersPage,CustomerDetailsPage,LoansPage,SettingsPage,TrashBinPage,UsersPage} from './pages/WorkspacePages'
 import './styles/dashboard.css'
 import LoginPage from './pages/LoginPage'
 import {currentUser,signOut} from './services/api'
 
 const items=[
-  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Loan Approval','/loan-approvals',ApprovalIcon,'loanApproval'], ['Loan Disbursement','/loan-disbursements',DisbursementIcon,'loanDisbursements'], ['Repayment Schedule','/repayment-schedules',RepaymentScheduleIcon,'repaymentSchedules'],['Loan Product Master','/loan-products',Landmark,'loanProducts'],['Collections','/collections',Banknote,'admin'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due Payments','/dues',CalendarClock,'admin'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'reports'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
+  ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Loan Approval','/loan-approvals',ApprovalIcon,'loanApproval'], ['Loan Disbursement','/loan-disbursements',DisbursementIcon,'loanDisbursements'], ['Repayment Schedule','/repayment-schedules',RepaymentScheduleIcon,'repaymentSchedules'],['Loan Product Master','/loan-products',Landmark,'loanProducts'],['Collections','/collections',Banknote,'admin'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due Payments','/dues',CalendarClock,'admin'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'admin'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
 ]
 function hasModule(user,moduleKey){return moduleKey==='admin'?user?.role==='ADMIN':user?.role==='ADMIN'||user?.modules?.includes(moduleKey)}
 function ModuleAccess({user,moduleKey,children}){
@@ -76,9 +79,9 @@ function AuthenticatedRoutes(){
   <Route path="gold-loans" element={<ModuleAccess user={auth.user} moduleKey="goldLoans"><LoansPage user={auth.user} gold/></ModuleAccess>}/>
   <Route path="dues" element={<ModuleAccess user={auth.user} moduleKey="admin"><DuePaymentsPage/></ModuleAccess>}/>
   <Route path="collections" element={<ModuleAccess user={auth.user} moduleKey="admin"><LoanCollectionsPage/></ModuleAccess>}/>
-  <Route path="transactions" element={<ModuleAccess user={auth.user} moduleKey="transactions"><CollectionsPage transactions/></ModuleAccess>}/>
-  <Route path="expenses" element={<ModuleAccess user={auth.user} moduleKey="expenses"><ModulePage title="Expenses" description="Review business costs and expense records."/></ModuleAccess>}/>
-  <Route path="reports" element={<ModuleAccess user={auth.user} moduleKey="reports"><ModulePage title="Reports" description="Financial reporting and exports will connect to the approved ledger."/></ModuleAccess>}/>
+  <Route path="transactions" element={<ModuleAccess user={auth.user} moduleKey="transactions"><TransactionsPage/></ModuleAccess>}/>
+  <Route path="expenses" element={<ModuleAccess user={auth.user} moduleKey="expenses"><ExpensesPage/></ModuleAccess>}/>
+  <Route path="reports" element={<ModuleAccess user={auth.user} moduleKey="admin"><ReportsPage/></ModuleAccess>}/>
   <Route path="users" element={<ModuleAccess user={auth.user} moduleKey="admin"><UsersPage/></ModuleAccess>}/>
   <Route path="settings" element={<ModuleAccess user={auth.user} moduleKey="admin"><SettingsPage/></ModuleAccess>}/>
   <Route path="trash" element={<ModuleAccess user={auth.user} moduleKey="trash"><TrashBinPage user={auth.user}/></ModuleAccess>}/>
