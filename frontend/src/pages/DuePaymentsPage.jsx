@@ -1,3 +1,6 @@
+import ModuleExportActions from '../components/ModuleExportActions'
+import {loadDuePaymentReport} from '../utils/duePaymentExportConfig'
+
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -146,14 +149,26 @@ export default function DuePaymentsPage() {
                     </p>
                 </div>
 
-                <button
-                    className="dues-button"
-                    onClick={() => setRefresh(v => v + 1)}
-                    disabled={loading}
-                >
-                    <RefreshCw size={16} />
-                    Refresh
-                </button>
+                <div className="module-heading-actions">
+                    <button
+                        className="dues-button"
+                        onClick={() => setRefresh(v => v + 1)}
+                        disabled={loading}
+                    >
+                        <RefreshCw size={16} />
+                        Refresh
+                    </button>
+
+                    <ModuleExportActions
+                        disabled={loading || !data || Boolean(error)}
+                        loadReport={() => loadDuePaymentReport({
+                            status,
+                            search,
+                            from,
+                            to
+                        })}
+                    />
+                </div>
             </div>
 
             {error && (

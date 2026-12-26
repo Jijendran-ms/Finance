@@ -1,3 +1,5 @@
+import ModuleExportActions from '../components/ModuleExportActions'
+import {loadCollectionReport} from '../utils/collectionExportConfig'
 import {useEffect,useRef,useState} from 'react'
 import {useSearchParams,useNavigate} from 'react-router-dom'
 import {AlertCircle,CheckCircle2,ChevronLeft,ChevronRight,ClipboardList,HandCoins,RefreshCw,Wallet} from 'lucide-react'
@@ -227,7 +229,21 @@ function LoanCollectionsList(){
   ]
   return <>
     <PageHeading title="Loan Collections" description="Record actual installment payments and reconcile receipt history against saved schedules."
-      action={<Button variant="secondary" disabled={busy||Boolean(selected)} onClick={refresh}><RefreshCw size={16}/> Refresh</Button>}/>
+      action={
+        <div className="module-heading-actions">
+          <Button
+            variant="secondary"
+            disabled={busy||Boolean(selected)}
+            onClick={refresh}>
+            <RefreshCw size={16}/> Refresh
+          </Button>
+
+          <ModuleExportActions
+            disabled={!data||Boolean(error)||busy||Boolean(selected)}
+            loadReport={()=>loadCollectionReport(query,filter)}
+          />
+        </div>
+      }/>
     <div className="metric-grid">
       <SummaryCard title="Scheduled loans" amount={data?.total??'—'} detail="All saved repayment schedules" icon={ClipboardList} tone="navy"/>
       <SummaryCard title="Outstanding" amount={count('OUTSTANDING')} detail="On this page" icon={Wallet} tone="gold" onClick={busy?undefined:()=>setFilter('OUTSTANDING')}/>

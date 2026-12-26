@@ -53,7 +53,11 @@ export default function DashboardPage({user}){
    <SummaryCard title="Rejected loans" amount={loading?'—':summary.rejectedLoans==null?'—':Number(summary.rejectedLoans).toLocaleString('en-IN')} detail="Final rejection recorded" icon={ClipboardList} tone="red" onClick={canOpen('loanApproval')?()=>navigate('/loan-approvals'):undefined}/>
   </div>
   <div className="section-title"><h2>Loan portfolio</h2><span>Saved principal by product</span></div>
-  <div className="metric-grid product-grid">{productTotals.length?productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index]||CircleDollarSign;return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]||'blue'} onClick={canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined}/>}) : <p className="empty">No loan records found.</p>}</div>
+  <div className="metric-grid product-grid">{productTotals.length?productTotals.map(({product,index,amount,count})=>{const Icon=productIcons[index]||CircleDollarSign;return <SummaryCard key={product} title={product} amount={loading?'—':money(amount)} detail={`${count} saved accounts`} icon={Icon} tone={tones[index]||'blue'} onClick={
+  String(product).trim().toLowerCase()==='gold loan'
+    ? (canOpen('goldLoans')?()=>navigate('/gold-loans'):undefined)
+    : (canOpen('loans')?()=>navigate('/loans?type='+encodeURIComponent(product)):undefined)
+}/>}) : <p className="empty">No loan records found.</p>}</div>
   {user?.role === "ADMIN" && <DashboardFinance/>}
    <div className="dashboard-lower">
    <Panel title="Principal by loan type" subtitle="Calculated from saved loan records"><div className="bars">{productTotals.length?productTotals.map(({product,index,amount})=><div key={product}><div className="bar-label"><span>{product}</span><strong>{loading?'—':money(amount)}</strong></div><div className="bar-track"><div className={'bar-fill '+(tones[index]||'blue')} style={{width:largestProductTotal?100*amount/largestProductTotal+'%':'0%'}}/></div></div>):<p className="empty">No loan records found.</p>}</div></Panel>

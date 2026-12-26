@@ -36,13 +36,32 @@ export default function PortfolioAnalytics() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('ALL')
+  const [limit, setLimit] = useState(25)
+  const [offset, setOffset] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
 
-    getPortfolioAnalytics(controller.signal)
+    getPortfolioAnalytics(controller.signal, {
+      limit,
+      offset,
+      search,
+      status
+    })
       .then(result => {
         if (!controller.signal.aborted) {
+          if (offset > 0 && offset >= Number(result.total)) {
+            setOffset(
+              Math.max(
+                0,
+                Math.floor((Number(result.total) - 1) / limit) * limit
+              )
+            )
+            return
+          }
+
           setData(result)
         }
       })
@@ -62,13 +81,44 @@ export default function PortfolioAnalytics() {
       })
 
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, limit, offset, search, status])
 
   function reload() {
     setLoading(true)
     setError('')
     setRefresh(value => value + 1)
   }
+
+  function changeFilters(update) {
+    setError('')
+    setLoading(true)
+    setOffset(0)
+    update()
+    setRefresh(value => value + 1)
+  }
+
+  function changePage(nextOffset) {
+    setError('')
+    setLoading(true)
+    setOffset(Math.max(0, nextOffset))
+  }
+
+  function resetFilters() {
+    changeFilters(() => {
+      setSearch('')
+      setStatus('ALL')
+      setLimit(25)
+    })
+  }
+
+  const total = Number(data?.total ?? 0)
+
+  const currentPage = Math.floor(offset / limit) + 1
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / limit)
+  )
 
   const summary = data?.summary
 
@@ -135,13 +185,13 @@ export default function PortfolioAnalytics() {
       </button>
     </div>
 
-    {loading &&
+    {loading && !data &&
       <p role="status">Loading portfolio analytics...</p>}
 
     {error &&
       <p className="fr-error" role="alert">{error}</p>}
 
-    {!loading && !error && summary && <>
+    {!error && summary && <>
 
       <div className="fr-grid">
         {cards.map(card => {
@@ -203,7 +253,81 @@ export default function PortfolioAnalytics() {
       <section className="fr-panel">
         <h2>Loan-wise Outstanding Report</h2>
 
-        <div className="fr-table-wrap">
+        <div className="fr-portfolio-filters">
+
+          <label>
+            Search Loan ID
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={20}
+              placeholder="Enter Loan ID"
+              value={search}
+              onChange={event => {
+                const value = event.target.value
+
+                if (/^[0-9]*$/.test(value)) {
+                  changeFilters(() => setSearch(value))
+                }
+              }}
+            />
+          </label>
+
+          <label>
+            Schedule Status
+            <select
+              value={status}
+              onChange={event => {
+                const value = event.target.value
+                changeFilters(() => setStatus(value))
+              }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="SCHEDULE_GENERATED">
+                Generated
+              </option>
+              <option value="SCHEDULE_PENDING">
+                Schedule Pending
+              </option>
+              <option value="REVIEW_REQUIRED">
+                Review Required
+              </option>
+            </select>
+          </label>
+
+          <label>
+            Records per page
+            <select
+              value={limit}
+              onChange={event => {
+                const value = Number(event.target.value)
+                changeFilters(() => setLimit(value))
+              }}
+            >
+              {[10, 25, 50, 100].map(size =>
+                <option key={size} value={size}>
+                  {size} records
+                </option>
+              )}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="fr-button"
+            onClick={resetFilters}
+          >
+            Reset Filters
+          </button>
+
+        </div>
+
+        {loading &&
+          <p role="status">Loading loan records...</p>}
+
+
+
+        {!loading && <div className="fr-table-wrap">
           <table className="fr-table">
             <thead>
               <tr>
@@ -244,16 +368,51 @@ export default function PortfolioAnalytics() {
 
               {data.loans.length === 0 &&
                 <tr>
-                  <td colSpan={6}>No disbursed loans found.</td>
+                  <td colSpan={6}>No matching loans found.</td>
                 </tr>}
             </tbody>
           </table>
-        </div>
+        </div>}
+
+        {!loading && <div className="fr-portfolio-pagination">
+
+          <span role="status">
+            Showing {total ? offset + 1 : 0}
+            {' - '}
+            {total ? offset + data.loans.length : 0}
+            {' of '}{total} loans
+          </span>
+
+          <div className="fr-portfolio-page-buttons">
+
+            <button
+              type="button"
+              className="fr-button"
+              disabled={loading || offset === 0}
+              onClick={() => changePage(offset - limit)}
+            >
+              Previous
+            </button>
+
+            <span>
+              Page {currentPage} of {totalPages}
+            </span>
+
+            <button
+              type="button"
+              className="fr-button"
+              disabled={loading || !data.has_more}
+              onClick={() => changePage(offset + limit)}
+            >
+              Next
+            </button>
+
+          </div>
+        </div>}
 
         <p className="fr-note">
-          Showing {data.loans.length} of
-          {' '}{summary.total_disbursed_loans} disbursed loans.
-          Portfolio totals include all disbursed loans.
+          Portfolio totals include all disbursed loans,
+          independent of search, filters and pagination.
         </p>
       </section>
 

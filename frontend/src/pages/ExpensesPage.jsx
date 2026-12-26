@@ -1,3 +1,6 @@
+import ModuleExportActions from '../components/ModuleExportActions'
+import {loadExpenseReport} from '../utils/expenseExportConfig'
+
 
 import { useEffect, useState } from 'react'
 import {
@@ -295,6 +298,18 @@ export default function ExpensesPage() {
           >
             + Add Expense
           </button>
+
+          <ModuleExportActions
+            disabled={
+              loading ||
+              saving ||
+              Boolean(error) ||
+              showForm ||
+              Boolean(cancelItem) ||
+              !result.total
+            }
+            loadReport={() => loadExpenseReport(applied)}
+          />
         </div>
       </header>
 

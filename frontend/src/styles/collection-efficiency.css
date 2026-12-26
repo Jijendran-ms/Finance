@@ -1,0 +1,152 @@
+.ce-section {
+  display: grid;
+  gap: 18px;
+  margin: 24px 0;
+}
+
+.ce-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ce-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px;
+  border-top: 3px solid var(--ce-accent);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+
+.ce-blue {
+  --ce-accent: #2563eb;
+}
+
+.ce-green {
+  --ce-accent: #15803d;
+}
+
+.ce-red {
+  --ce-accent: #dc2626;
+}
+
+.ce-purple {
+  --ce-accent: #7c3aed;
+}
+
+.ce-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 15px;
+}
+
+.ce-card-heading svg {
+  color: var(--ce-accent);
+  flex-shrink: 0;
+}
+
+.ce-card > strong {
+  color: var(--ce-accent);
+  font-size: clamp(18px, 2vw, 26px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ce-details {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 18px;
+}
+
+.ce-rate {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.ce-rate > strong {
+  font-size: 30px;
+  color: #15803d;
+}
+
+.ce-track {
+  height: 9px;
+  background: #e2e8f0;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.ce-fill {
+  height: 100%;
+  border-radius: 20px;
+  transition: width 0.3s ease;
+}
+
+.ce-fill-green {
+  background: #16a34a;
+}
+
+.ce-fill-blue {
+  background: #2563eb;
+}
+
+.ce-fill-gold {
+  background: #d97706;
+}
+
+.ce-fill-red {
+  background: #dc2626;
+}
+
+.ce-performance-row {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.ce-performance-label,
+.ce-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: #475569;
+}
+
+.ce-performance-label strong,
+.ce-status-row strong {
+  color: #172b45;
+}
+
+.ce-status-row {
+  padding: 18px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ce-status-row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 1100px) {
+  .ce-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .ce-grid,
+  .ce-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ce-card {
+    padding: 16px;
+  }
+}

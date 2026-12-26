@@ -1,3 +1,6 @@
+import ModuleExportActions from '../components/ModuleExportActions'
+import {loadTransactionReport} from '../utils/transactionExportConfig'
+
 import { useEffect, useState } from 'react'
 import { getTransactions } from '../services/api'
 import '../styles/transactions.css'
@@ -135,16 +138,23 @@ export default function TransactionsPage() {
           </p>
         </div>
 
-        <button
-          className="txn-button"
-          disabled={loading}
-          onClick={() => {
-            prepareLoad()
-            setRefresh(value => value + 1)
-          }}
-        >
-          Refresh
-        </button>
+        <div className="module-heading-actions">
+          <button
+            className="txn-button"
+            disabled={loading}
+            onClick={() => {
+              prepareLoad()
+              setRefresh(value => value + 1)
+            }}
+          >
+            Refresh
+          </button>
+
+          <ModuleExportActions
+            disabled={loading || !result || Boolean(error)}
+            loadReport={() => loadTransactionReport(filters)}
+          />
+        </div>
       </div>
 
       <div className="txn-summary-grid">

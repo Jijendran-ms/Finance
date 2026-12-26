@@ -1,0 +1,82 @@
+.module-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.module-export {
+  position: relative;
+}
+
+.module-export-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #dfb34f;
+  color: #172b45;
+  border: 1px solid #d3a540;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.module-export-button:hover {
+  background: #d3a540;
+}
+
+.module-export-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.module-export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 205px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px #172b4526;
+  z-index: 100;
+}
+
+.module-export-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  color: #172b45;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.module-export-menu button:hover,
+.module-export-menu button:focus-visible {
+  background: #f1f5f9;
+}
+
+.module-export-menu button:first-child svg {
+  color: #15803d;
+}
+
+.module-export-menu button:nth-child(2) svg {
+  color: #dc2626;
+}
+
+.module-export-error {
+  margin-top: 6px;
+  color: #b91c1c;
+  font-size: 12px;
+  max-width: 300px;
+}

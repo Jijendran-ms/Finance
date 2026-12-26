@@ -4,6 +4,7 @@ import {PageHeading, Panel, Button, DataTable, Field} from '../components/ui'
 import SummaryCard from '../components/SummaryCard'
 import SearchBar from '../components/SearchBar'
 import {getLoanDisbursements, recordLoanDisbursement} from '../services/api'
+import DisbursementExportActions from '../components/DisbursementExportActions'
 import '../styles/loan-disbursement.css'
 
 const statuses = [
@@ -130,6 +131,7 @@ function PaymentDetails({loan,disabled,saving,canEdit,onClose,onRecord}){
 
 export default function LoanDisbursementPage({user}){
  const canEdit=user?.role==='ADMIN'||user?.permissions?.loanDisbursements?.includes('edit')
+ const canExport=user?.role==='ADMIN'||user?.permissions?.loanDisbursements?.includes('share')
  const [loans,setLoans]=useState([])
  const [loading,setLoading]=useState(true)
  const [loadError,setLoadError]=useState('')
@@ -142,9 +144,13 @@ export default function LoanDisbursementPage({user}){
  const busy=useRef(false)
  const generation=useRef(0)
  const reviewRef=useRef(null)
- const load=useCallback(async signal=>{
+ const load=useCallback(async (signal, initial=false)=>{
   const version=++generation.current
-  setLoading(true);setLoadError('')
+
+  if(!initial){
+   setLoading(true)
+   setLoadError('')
+  }
   try{
    const data=await getLoanDisbursements(signal)
    if(signal?.aborted||version!==generation.current)return
@@ -161,7 +167,11 @@ export default function LoanDisbursementPage({user}){
  },[])
  useEffect(()=>{
   const controller=new AbortController()
-  load(controller.signal)
+  Promise.resolve().then(()=>{
+   if(!controller.signal.aborted){
+    return load(controller.signal,true)
+   }
+  })
   return ()=>controller.abort()
  },[load])
  useEffect(()=>{if(selectedId!==null)reviewRef.current?.scrollIntoView({block:'start'})},[selectedId])
@@ -212,7 +222,20 @@ export default function LoanDisbursementPage({user}){
  ]
  return <>
   <PageHeading title="Loan Disbursement" description="Record completed payments for approved loans and activate their accounts."
-   action={<Button variant="secondary" disabled={loading||saving} onClick={refresh}><RefreshCw size={16}/> Refresh</Button>}/>
+   action={
+    <div className="disbursement-heading-actions">
+     <Button variant="secondary" disabled={loading||saving} onClick={refresh}>
+      <RefreshCw size={16}/> Refresh
+     </Button>
+     {canExport&&(
+      <DisbursementExportActions
+       loans={filtered}
+       filters={{status,query}}
+       disabled={disabled}
+      />
+     )}
+    </div>
+   }/>
   <div className="metric-grid disbursement-overview">
    <SummaryCard title="Ready for disbursement" amount={unavailable?'—':ready.length.toLocaleString('en-IN')} detail="Eligible approved loans" icon={Clock} tone="gold" onClick={disabled?undefined:()=>setStatus('READY')}/>
    <SummaryCard title="Ready principal" amount={unavailable?'—':total(ready,'approved_amount')} detail={unavailable?'Net payable: —':'Net payable: '+total(ready,'net_disbursement_amount')} icon={Banknote} tone="blue" onClick={disabled?undefined:()=>setStatus('READY')}/>

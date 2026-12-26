@@ -51,10 +51,16 @@ const {
 
 router.get("/portfolio", async (req, res) => {
     try {
-        const result = await getPortfolioAnalytics(db);
+        const result = await getPortfolioAnalytics(db, req.query);
         return res.json(result);
 
     } catch (error) {
+        if (error.status === 400) {
+            return res.status(400).json({
+                message: error.message
+            });
+        }
+
         console.error(
             "Portfolio analytics error:",
             error.code || error.name

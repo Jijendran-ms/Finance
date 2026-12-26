@@ -1,3 +1,5 @@
+import ModuleExportActions from '../components/ModuleExportActions'
+import {loadRepaymentReport} from '../utils/moduleExportConfig'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AlertCircle,CalendarClock,CheckCircle2,ChevronLeft,ChevronRight,ClipboardList,FileSearch,RefreshCw} from 'lucide-react'
 import {PageHeading,Panel,Button,DataTable,Field} from '../components/ui'
@@ -188,7 +190,11 @@ export default function RepaymentSchedulePage({user}){
   },[offset])
   useEffect(()=>{
     const controller=new AbortController()
-    fetchList(controller.signal)
+    Promise.resolve().then(()=>{
+      if(!controller.signal.aborted){
+        return fetchList(controller.signal)
+      }
+    })
     return()=>controller.abort()
   },[fetchList,version])
   useEffect(()=>{if(selected)reviewAnchor.current?.scrollIntoView({block:'start'})},[selected])
@@ -242,7 +248,19 @@ export default function RepaymentSchedulePage({user}){
   ]
   return <>
     <PageHeading title="Repayment Schedule" description="Preview and generate installment schedules from the original disbursed loan terms."
-      action={<Button variant="secondary" disabled={loading||saving} onClick={refresh}><RefreshCw size={16}/> Refresh</Button>}/>
+      action={
+        <div className="module-heading-actions">
+          <Button variant="secondary" disabled={loading||saving} onClick={refresh}>
+            <RefreshCw size={16}/> Refresh
+          </Button>
+          {(user?.role==='ADMIN'||user?.permissions?.repaymentSchedules?.includes('share'))&&
+            <ModuleExportActions
+              disabled={disabled}
+              loadReport={()=>loadRepaymentReport(query,status)}
+            />
+          }
+        </div>
+      }/>
     <div className="metric-grid repayment-overview">
       <SummaryCard title="Disbursed loans" amount={showCount(list.total)} detail="All recorded disbursements" icon={ClipboardList} tone="navy" onClick={disabled?undefined:()=>setStatus('ALL')}/>
       <SummaryCard title="Ready for preview" amount={showCount(counts.ready)} detail="On this page" icon={CalendarClock} tone="gold" onClick={disabled?undefined:()=>setStatus('READY_FOR_PREVIEW')}/>

@@ -254,8 +254,9 @@ export async function getReports(filters = {}, signal) {
 }
 
 // Loan Portfolio Analytics
-export async function getPortfolioAnalytics(signal) {
+export async function getPortfolioAnalytics(signal, params = {}) {
   const { data } = await api.get('/reports/portfolio', {
+    params,
     signal
   })
 

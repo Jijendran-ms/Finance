@@ -76,7 +76,59 @@ portfolio AS (
 )
 `;
 
-async function getPortfolioAnalytics(db) {
+const PORTFOLIO_STATUSES = new Set([
+    "ALL",
+    "SCHEDULE_GENERATED",
+    "SCHEDULE_PENDING",
+    "REVIEW_REQUIRED"
+]);
+
+function badRequest(message) {
+    const error = new Error(message);
+    error.status = 400;
+    return error;
+}
+
+function normalizePortfolioQuery(query = {}) {
+    const limit = Number(query.limit ?? 25);
+    const offset = Number(query.offset ?? 0);
+    const status = String(query.status ?? "ALL");
+    const search = String(query.search ?? "").trim();
+    const mode = String(query.mode ?? "PAGE");
+
+    if (![10, 25, 50, 100].includes(limit)) {
+        throw badRequest("Invalid portfolio page size.");
+    }
+
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+        throw badRequest("Invalid portfolio offset.");
+    }
+
+    if (!PORTFOLIO_STATUSES.has(status)) {
+        throw badRequest("Invalid schedule status.");
+    }
+
+    if (search && !/^[0-9]{1,20}$/.test(search)) {
+        throw badRequest("Search must contain a valid numeric loan ID.");
+    }
+
+    if (!["PAGE", "EXPORT"].includes(mode)) {
+        throw badRequest("Invalid portfolio retrieval mode.");
+    }
+
+    if (
+        mode === "EXPORT" &&
+        (search || status !== "ALL" || offset !== 0)
+    ) {
+        throw badRequest("Export requires the complete portfolio.");
+    }
+
+    return { limit, offset, status, search, mode };
+}
+
+async function getPortfolioAnalytics(db, query = {}) {
+    const options = normalizePortfolioQuery(query);
+
     const connection = await db.getConnection();
     let discard = false;
 
@@ -137,6 +189,48 @@ async function getPortfolioAnalytics(db) {
             FROM portfolio
         `);
 
+        const conditions = [];
+        const params = [];
+
+        if (options.status !== "ALL") {
+            conditions.push("schedule_status = ?");
+            params.push(options.status);
+        }
+
+        if (options.search) {
+            conditions.push("CAST(loan_id AS CHAR) LIKE ?");
+            params.push(`%${options.search}%`);
+        }
+
+        const whereSQL = conditions.length
+            ? " WHERE " + conditions.join(" AND ")
+            : "";
+
+        const [countRows] = await connection.query(
+            portfolioSQL +
+            " SELECT COUNT(*) AS total FROM portfolio " +
+            whereSQL,
+            params
+        );
+
+        const total = Number(countRows[0].total);
+
+        const exportLimit = 10000;
+
+        if (options.mode === "EXPORT" && total > exportLimit) {
+            throw badRequest(
+                "Portfolio exceeds the safe export limit of 10,000 loans."
+            );
+        }
+
+        const pageSQL = options.mode === "EXPORT"
+            ? ""
+            : " LIMIT ? OFFSET ?";
+
+        const detailParams = options.mode === "EXPORT"
+            ? params
+            : [...params, options.limit, options.offset];
+
         const [loans] = await connection.query(
             portfolioSQL + `
             SELECT
@@ -151,16 +245,27 @@ async function getPortfolioAnalytics(db) {
                     AS outstanding_interest,
                 schedule_status
             FROM portfolio
+            ${whereSQL}
             ORDER BY loan_id DESC
-            LIMIT 100
-        `);
+            ${pageSQL}
+        `, detailParams);
 
         await connection.commit();
 
         return {
             summary: summaryRows[0],
             loans,
-            detail_limit: 100
+            total,
+            limit: options.mode === "EXPORT"
+                ? loans.length
+                : options.limit,
+            offset: options.offset,
+            mode: options.mode,
+            detail_limit: options.mode === "EXPORT"
+                ? loans.length
+                : options.limit,
+            has_more: options.mode === "PAGE" &&
+                options.offset + loans.length < total
         };
 
     } catch (error) {

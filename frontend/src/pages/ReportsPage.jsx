@@ -1,3 +1,4 @@
+import CollectionEfficiency from '../components/CollectionEfficiency'
 import ReportExportActions from '../components/ReportExportActions'
 import PortfolioAnalytics from '../components/PortfolioAnalytics'
 import LoanRecoveryAnalytics from '../components/LoanRecoveryAnalytics'
@@ -116,6 +117,10 @@ export function FinancialOverview({ data }) {
         </article>
       )}
     </div>
+
+    <CollectionEfficiency
+      data={data.collection_efficiency}
+    />
 
     <section className="fr-panel">
       <h2>Monthly Financial Performance</h2>

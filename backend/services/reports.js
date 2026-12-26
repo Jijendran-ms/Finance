@@ -3,6 +3,10 @@
 
 const { getTransactions } = require("./transactions");
 
+const {
+    getCollectionEfficiency
+} = require("./collectionEfficiency");
+
 function todayIST() {
     return new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
@@ -127,6 +131,13 @@ async function getReports(db, query = {}) {
             transactions.summary.total_expenses
         ]);
 
+        const collectionEfficiency =
+            await getCollectionEfficiency(
+                connection,
+                from,
+                to
+            );
+
         await connection.commit();
 
         return {
@@ -136,6 +147,7 @@ async function getReports(db, query = {}) {
                 ...transactions.summary,
                 ...income[0]
             },
+            collection_efficiency: collectionEfficiency,
             expense_categories: expenses,
             monthly
         };

@@ -1,27 +1,43 @@
-import ReportsPage from './pages/ReportsPage'
-import ExpensesPage from './pages/ExpensesPage'
-import TransactionsPage from './pages/TransactionsPage'
-import {useState,useEffect,useCallback} from 'react'
+
+
+
+import {useState,useEffect,useCallback,lazy,Suspense} from 'react'
 import {BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation} from 'react-router-dom'
 import {Landmark,LayoutDashboard,Users,Wallet,Banknote,Gem,CalendarClock,ArrowLeftRight,Receipt,ChartNoAxesCombined,Settings,Trash2,PanelLeftClose,PanelLeftOpen,X} from 'lucide-react'
 import Header from './components/Header'
 import DashboardPage from './pages/DashboardPage'
-import LoanApprovalPage from './pages/LoanApprovalPage'
-import LoanDisbursementPage from './pages/LoanDisbursementPage'
-import RepaymentSchedulePage from './pages/RepaymentSchedulePage'
-import LoanCollectionsPage from './pages/LoanCollectionsPage'
-import DuePaymentsPage from './pages/DuePaymentsPage'
+
+
+
+
+
 
 import {CalendarClock as RepaymentScheduleIcon} from 'lucide-react'
 
 import {HandCoins as DisbursementIcon} from 'lucide-react'
 
 import {ClipboardCheck as ApprovalIcon} from 'lucide-react'
-import LoanProductMasterPage from './pages/LoanProductMasterPage'
-import {CustomersPage,CustomerDetailsPage,LoansPage,SettingsPage,TrashBinPage,UsersPage} from './pages/WorkspacePages'
+
+
 import './styles/dashboard.css'
 import LoginPage from './pages/LoginPage'
 import {currentUser,signOut} from './services/api'
+
+const ReportsPage = lazy(() => import('./pages/ReportsPage'))
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'))
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage'))
+const LoanApprovalPage = lazy(() => import('./pages/LoanApprovalPage'))
+const LoanDisbursementPage = lazy(() => import('./pages/LoanDisbursementPage'))
+const RepaymentSchedulePage = lazy(() => import('./pages/RepaymentSchedulePage'))
+const LoanCollectionsPage = lazy(() => import('./pages/LoanCollectionsPage'))
+const DuePaymentsPage = lazy(() => import('./pages/DuePaymentsPage'))
+const LoanProductMasterPage = lazy(() => import('./pages/LoanProductMasterPage'))
+const CustomersPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.CustomersPage})))
+const CustomerDetailsPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.CustomerDetailsPage})))
+const LoansPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.LoansPage})))
+const SettingsPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.SettingsPage})))
+const TrashBinPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.TrashBinPage})))
+const UsersPage = lazy(() => import('./pages/WorkspacePages').then(module => ({default: module.UsersPage})))
 
 const items=[
   ['Dashboard','/',LayoutDashboard,'dashboard'],['Customers','/customers',Users,'customers'],['Loan accounts','/loans',Wallet,'loans'],['Loan Approval','/loan-approvals',ApprovalIcon,'loanApproval'], ['Loan Disbursement','/loan-disbursements',DisbursementIcon,'loanDisbursements'], ['Repayment Schedule','/repayment-schedules',RepaymentScheduleIcon,'repaymentSchedules'],['Loan Product Master','/loan-products',Landmark,'loanProducts'],['Collections','/collections',Banknote,'admin'],['Gold loans','/gold-loans',Gem,'goldLoans'],['Due Payments','/dues',CalendarClock,'admin'],['Transactions','/transactions',ArrowLeftRight,'transactions'],['Expenses','/expenses',Receipt,'expenses'],['Reports','/reports',ChartNoAxesCombined,'admin'],['User management','/users',Users,'admin'],['Settings','/settings',Settings,'admin'],['Trash bin','/trash',Trash2,'trash'],
@@ -43,7 +59,13 @@ function Shell({user,onLogout,logoutError}){
       <nav aria-label="Main navigation">{items.filter(([, , ,moduleKey])=>hasModule(user,moduleKey)).map(([label,path,Icon])=><NavLink end={path==='/'} to={path} key={path} title={label} onClick={()=>setMobileOpen(false)}><Icon size={19}/><span>{label}</span></NavLink>)}</nav>
       <div className="sidebar-bottom"><div className="environment" aria-hidden="true"><span className="dot"/></div><button className="collapse-button" onClick={()=>setCollapsed(v=>!v)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}>{collapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}</button></div>
     </aside>
-    <div className="main-shell"><Header user={user} onLogout={onLogout} onMenu={()=>setMobileOpen(v=>!v)}/>{logoutError&&<div className="logout-error" role="alert">{logoutError}</div>}<main className="main-content">{user.moduleAccessReady===false&&<div className="notice" role="status">Module access migration is pending. {user.role==='ADMIN'?'Apply backend/migrations/003_create_user_module_access.sql in MySQL Workbench, then reload.':'Your account has Dashboard access until an administrator completes module setup.'}</div>}<Outlet/></main><footer>Senthur Murugan Finance · Phase 1 preview · No real transactions</footer></div>
+    <div className="main-shell"><Header user={user} onLogout={onLogout} onMenu={()=>setMobileOpen(v=>!v)}/>{logoutError&&<div className="logout-error" role="alert">{logoutError}</div>}<main className="main-content">{user.moduleAccessReady===false&&<div className="notice" role="status">Module access migration is pending. {user.role==='ADMIN'?'Apply backend/migrations/003_create_user_module_access.sql in MySQL Workbench, then reload.':'Your account has Dashboard access until an administrator completes module setup.'}</div>}<Suspense fallback={
+        <div className="auth-loading" role="status">
+          Loading module...
+        </div>
+      }>
+        <Outlet/>
+      </Suspense></main><footer>Senthur Murugan Finance · Phase 1 preview · No real transactions</footer></div>
   </div>
 }
 function AuthenticatedRoutes(){
